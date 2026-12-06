@@ -239,5 +239,13 @@ class RemoteApiHost {
  */
 RemoteApiHost* activeHost();
 
+/**
+ * @brief Whether a process with this id exists right now.
+ *
+ * The check the discovery-record sweep uses, exposed for the app's background
+ * mode, which quits when the process that launched it has gone.
+ */
+bool processIsRunning(juce::int64 processId);
+
 }  // namespace remote
 }  // namespace magda

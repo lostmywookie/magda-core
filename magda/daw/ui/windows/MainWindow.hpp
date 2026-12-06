@@ -53,8 +53,17 @@ class MainWindow : public juce::DocumentWindow,
                    private ConfigListener,
                    private juce::Timer {
   public:
-    MainWindow(AudioEngine* audioEngine = nullptr);
+    /** @param background  Built but not shown, and its close button hides it instead of
+                           quitting: MAGDA was launched as the engine of another front end. */
+    MainWindow(AudioEngine* audioEngine = nullptr, bool background = false);
     ~MainWindow() override;
+
+    /** Put a background window on screen, in front. */
+    void showFromBackground();
+    /** From now on the close button quits, as in a normal launch. */
+    void leaveBackground() {
+        background_ = false;
+    }
 
     void closeButtonPressed() override;
     void lookAndFeelChanged() override;
@@ -125,6 +134,7 @@ class MainWindow : public juce::DocumentWindow,
     class MainComponent;
     MainComponent* mainComponent = nullptr;       // Raw pointer - owned by DocumentWindow
     AudioEngine* externalAudioEngine_ = nullptr;  // Non-owning pointer to external engine
+    bool background_ = false;                     // See the constructor
 
     // File chooser for async file import
     std::unique_ptr<juce::FileChooser> fileChooser_;

@@ -220,10 +220,11 @@ class MainWindow::MainComponent::ResizeHandle : public juce::Component {
 };
 
 // MainWindow implementation
-MainWindow::MainWindow(AudioEngine* audioEngine)
+MainWindow::MainWindow(AudioEngine* audioEngine, bool background)
     : DocumentWindow(extensions::currentEdition().productName, ActiveTheme::getBackgroundColour(),
                      DocumentWindow::allButtons),
-      externalAudioEngine_(audioEngine) {
+      externalAudioEngine_(audioEngine),
+      background_(background) {
     juce::Logger::writeToLog("[MainWindow] Constructor started");
     // Use native window decorations on every platform, including Linux. Linux
     // previously forced JUCE-drawn decorations to dodge KWin/Wayland clipping
@@ -290,8 +291,12 @@ MainWindow::MainWindow(AudioEngine* audioEngine)
         setSize(LayoutConfig::defaultWindowWidth, LayoutConfig::defaultWindowHeight);
         centreWithSize(getWidth(), getHeight());
     }
-    juce::Logger::writeToLog("[MainWindow] Calling setVisible(true)...");
-    setVisible(true);
+    if (background_) {
+        juce::Logger::writeToLog("[MainWindow] Background launch: the window stays hidden");
+    } else {
+        juce::Logger::writeToLog("[MainWindow] Calling setVisible(true)...");
+        setVisible(true);
+    }
 #if JUCE_LINUX
     // JUCE puts ICON_BIG only in macOS and Windows bundles; without this, a window with no
     // matching desktop entry shows no icon, and one with a stale entry shows its old icon.
@@ -549,7 +554,20 @@ void MainWindow::refreshThemedLookAndFeels() {
 }
 
 void MainWindow::closeButtonPressed() {
+    // In a background launch the front end that started MAGDA owns its lifetime;
+    // this window was only brought up to change a setting.
+    if (background_) {
+        setVisible(false);
+        return;
+    }
     juce::JUCEApplication::getInstance()->systemRequestedQuit();
+}
+
+void MainWindow::showFromBackground() {
+    setVisible(true);
+    if (isMinimised())
+        setMinimised(false);
+    toFront(true);
 }
 
 // A window's background is a per-component colour override, so it survives the

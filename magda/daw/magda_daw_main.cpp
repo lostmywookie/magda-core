@@ -139,6 +139,41 @@ class MagdaDAWApplication : public JUCEApplication {
     // failed engine init still gets the full teardown.
     bool runningAsApp_ = false;
 
+    // Background launch (`--background [--parent-pid=<pid>]`): MAGDA is the
+    // engine of another front end. No splash, the main window is built but not
+    // shown, nothing is asked at startup, and MAGDA quits when the process that
+    // launched it has gone. A plain second launch puts the window on screen.
+    bool background_ = false;
+    juce::int64 parentPid_ = 0;
+    struct ParentWatch : public juce::Timer {
+        MagdaDAWApplication& app;
+        explicit ParentWatch(MagdaDAWApplication& a) : app(a) {}
+        void timerCallback() override {
+            if (magda::remote::processIsRunning(app.parentPid_))
+                return;
+            stopTimer();
+            app.launcherHasGone();
+        }
+    };
+    std::unique_ptr<ParentWatch> parentWatch_;
+
+    static bool hasFlag(const String& commandLine, const String& flag) {
+        return StringArray::fromTokens(commandLine, true).contains(flag);
+    }
+
+    void launcherHasGone() {
+        juce::Logger::writeToLog("Background launch: the launching process has gone, quitting");
+        // Unsaved work is asked about by the normal quit path. Put the window
+        // behind that question, and make it an ordinary window from here on, so
+        // answering Cancel leaves a MAGDA the user can see and close.
+        if (mainWindow_ != nullptr && magda::ProjectManager::getInstance().isDirty()) {
+            background_ = false;
+            mainWindow_->leaveBackground();
+            mainWindow_->showFromBackground();
+        }
+        systemRequestedQuit();
+    }
+
   public:
     /** Convenience accessor used by the free functions in scripting_app.hpp. */
     static MagdaDAWApplication* getMagdaInstance() noexcept {
@@ -204,6 +239,11 @@ class MagdaDAWApplication : public JUCEApplication {
 
     void initialise(const String& commandLine) override {
         runningAsApp_ = true;
+
+        background_ = hasFlag(commandLine, "--background");
+        for (const auto& token : StringArray::fromTokens(commandLine, true))
+            if (token.startsWith("--parent-pid="))
+                parentPid_ = token.fromFirstOccurrenceOf("=", false, false).getLargeIntValue();
 
         // 0. Configurable user-data paths. Two-phase resolution (issue:
         //    custom data dir).
@@ -294,8 +334,9 @@ class MagdaDAWApplication : public JUCEApplication {
         // 2b. Extensions before the splash, which shows the edition they name.
         magda::extensions::createExtensions();
 
-        // 2c. Show splash screen
-        splashScreen_ = magda::SplashScreen::create();
+        // 2c. Show splash screen (every later use of it allows for there being none)
+        if (!background_)
+            splashScreen_ = magda::SplashScreen::create();
 
         // Defer heavy initialization so the message loop can paint the splash.
         // A short timer delay gives macOS time to composite the window.
@@ -382,7 +423,7 @@ class MagdaDAWApplication : public JUCEApplication {
 
         // 4. Create main window with full UI (pass the audio engine)
         juce::Logger::writeToLog("Creating MainWindow...");
-        mainWindow_ = std::make_unique<magda::MainWindow>(daw_engine_.get());
+        mainWindow_ = std::make_unique<magda::MainWindow>(daw_engine_.get(), background_);
         juce::Logger::writeToLog("MainWindow created");
 
         magda::extensions::AppContext extensionContext{*daw_engine_, *mainWindow_};
@@ -453,7 +494,9 @@ class MagdaDAWApplication : public JUCEApplication {
         // 5. Dismiss splash screen
         splashScreen_.reset();
 
-        if (const auto crashed = magda::crashedAudioDeviceThisLaunch())
+        if (const auto crashed = magda::crashedAudioDeviceThisLaunch(); crashed && background_)
+            juce::Logger::writeToLog("Audio device crashed on the previous launch: " + *crashed);
+        else if (crashed)
             juce::AlertWindow::showMessageBoxAsync(
                 juce::MessageBoxIconType::WarningIcon,
                 magda::tr("audio_settings.crash_recovery.title"),
@@ -513,7 +556,10 @@ class MagdaDAWApplication : public JUCEApplication {
         auto& projectManager = magda::ProjectManager::getInstance();
         projectManager.startRecoverySession();
         const auto recovery = projectManager.getStartupRecovery();
-        if (recovery.snapshot.existsAsFile() && projectManager.markRecoveryOffered(recovery)) {
+        // A background launch asks nothing: the snapshot is left as it is, the
+        // same as answering Cancel, and File > Recover still lists it.
+        if (!background_ && recovery.snapshot.existsAsFile() &&
+            projectManager.markRecoveryOffered(recovery)) {
             switch (projectManager.promptRecovery(recovery, true)) {
                 case magda::ProjectManager::RecoveryChoice::Recover:
                     untitledRecoverySucceeded = mainWindow_->recoverProject(recovery);
@@ -556,10 +602,15 @@ class MagdaDAWApplication : public JUCEApplication {
 
         juce::Logger::writeToLog("=== MAGDA is ready! ===");
 
+        if (background_ && parentPid_ > 0) {
+            parentWatch_ = std::make_unique<ParentWatch>(*this);
+            parentWatch_->startTimer(1000);
+        }
+
         // Silent GitHub release check. Rate-limited to once per 24h via
         // Config; never blocks startup and only surfaces UI when an update
         // is actually available.
-        if (magda::UpdateChecker::shouldAutoCheck()) {
+        if (!background_ && magda::UpdateChecker::shouldAutoCheck()) {
             magda::UpdateChecker::checkAsync([](const magda::UpdateChecker::Result& r) {
                 if (!r.success) {
                     juce::Logger::writeToLog("UpdateChecker: " + r.errorMessage);
@@ -590,6 +641,7 @@ class MagdaDAWApplication : public JUCEApplication {
         }
 
         initTimer_.reset();
+        parentWatch_.reset();
         DBG("=== SHUTDOWN START ===");
 
         if (modelLoadThread_.joinable())
@@ -689,10 +741,16 @@ class MagdaDAWApplication : public JUCEApplication {
         if (mainWindow_ == nullptr)
             return;
 
+        // A front end asking for an engine that is already running: nothing to do,
+        // and certainly no window to raise over it.
+        if (hasFlag(commandLine, "--background"))
+            return;
+
         // The process that would have put a window on screen has just exited, so raise
         // ours instead. Unconditional: a bare relaunch carries no file and would
-        // otherwise look like the launch did nothing at all.
-        mainWindow_->toFront(true);
+        // otherwise look like the launch did nothing at all. This is also how the
+        // window of a background launch is brought up.
+        mainWindow_->showFromBackground();
 
         auto filePath = commandLine.unquoted().trim();
         juce::File projectFile(filePath);

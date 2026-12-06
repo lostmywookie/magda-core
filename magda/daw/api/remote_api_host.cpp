@@ -202,6 +202,10 @@ RemoteApiHost* activeHost() {
     return activeHostInstance;
 }
 
+bool processIsRunning(juce::int64 processId) {
+    return processId > 0 && isProcessAlive(processId);
+}
+
 RemoteApiHost::RemoteApiHost(MagdaApi& api, AudioEngine* engine)
     : audit_(std::make_shared<RemoteAuditLog>()),
       clients_(std::make_unique<RemoteClientRegistry>()),
