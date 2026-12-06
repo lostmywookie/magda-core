@@ -14,6 +14,12 @@ class UndoApiLive : public UndoApi {
     void beginCompound(const juce::String& description) override;
     void endCompound() override;
     void rollbackCompound() override;
+    bool undo() override;
+    bool redo() override;
+    bool canUndo() const override;
+    bool canRedo() const override;
+    juce::String undoDescription() const override;
+    juce::String redoDescription() const override;
 };
 
 }  // namespace magda

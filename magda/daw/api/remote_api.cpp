@@ -4459,6 +4459,24 @@ OperationRegistry::OperationRegistry() {
     add("selection.set", "Replace the current track, clip, or note selection",
         OperationAccess::Write, &handlers::selectionSet, selectionSchema(), selectionSchema());
 
+    const auto historySchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "canUndo":{"type":"boolean"},
+            "canRedo":{"type":"boolean"},
+            "undoDescription":{"type":"string"},
+            "redoDescription":{"type":"string"}
+        },
+        "required":["canUndo","canRedo","undoDescription","redoDescription"],
+        "additionalProperties":false
+    })json");
+    add("history.get", "Get whether an undo and a redo step exist, and what each would do",
+        OperationAccess::Read, &handlers::historyGet, emptyObjectSchema(), historySchema);
+    add("history.undo", "Undo the last edit step, whoever made it", OperationAccess::Write,
+        &handlers::historyUndo, emptyObjectSchema(), historySchema);
+    add("history.redo", "Redo the last undone edit step", OperationAccess::Write,
+        &handlers::historyRedo, emptyObjectSchema(), historySchema);
+
     add("transport.get", "Get transport state", OperationAccess::Read, &handlers::transportGet,
         emptyObjectSchema(), transportSchema());
     add("transport.play", "Start playback", OperationAccess::Write, &handlers::transportPlay,
@@ -5095,6 +5113,8 @@ OperationRegistry::OperationRegistry() {
         {"session.duplicateScene", Scope::Edit},
         {"session.deleteScene", Scope::Edit},
         {"session.updateClipSettings", Scope::Edit},
+        {"history.undo", Scope::Edit},
+        {"history.redo", Scope::Edit},
 
         // The timeline. Separable from editing because a remote that only
         // starts and stops playback is a thing people actually want, and it

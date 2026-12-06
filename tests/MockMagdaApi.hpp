@@ -190,6 +190,40 @@ class StubUndoApi : public UndoApi {
     void rollbackCompound() override {
         ++rollbacks;
     }
+
+    /// History steps available to take, and how deep a compound was open when one was taken.
+    int undoSteps = 0;
+    int redoSteps = 0;
+    std::vector<int> depthAtHistoryStep;
+
+    bool undo() override {
+        depthAtHistoryStep.push_back(compoundDepth);
+        if (undoSteps == 0)
+            return false;
+        --undoSteps;
+        ++redoSteps;
+        return true;
+    }
+    bool redo() override {
+        depthAtHistoryStep.push_back(compoundDepth);
+        if (redoSteps == 0)
+            return false;
+        --redoSteps;
+        ++undoSteps;
+        return true;
+    }
+    bool canUndo() const override {
+        return undoSteps > 0;
+    }
+    bool canRedo() const override {
+        return redoSteps > 0;
+    }
+    juce::String undoDescription() const override {
+        return undoSteps > 0 ? "Stub Step" : "";
+    }
+    juce::String redoDescription() const override {
+        return redoSteps > 0 ? "Stub Step" : "";
+    }
 };
 
 // ---- functional sub-APIs ---------------------------------------------

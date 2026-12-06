@@ -179,6 +179,11 @@ HandlerResult transportSetLoopEnabled(MagdaApi&, const juce::var&, const Request
 HandlerResult transportSeek(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult transportSeekRelative(MagdaApi&, const juce::var&, const RequestContext&);
 
+// Undo history
+HandlerResult historyGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult historyUndo(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult historyRedo(MagdaApi&, const juce::var&, const RequestContext&);
+
 // Session
 HandlerResult sessionGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult sessionLaunchClip(MagdaApi&, const juce::var&, const RequestContext&);

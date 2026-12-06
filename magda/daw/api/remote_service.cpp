@@ -76,6 +76,10 @@ std::vector<Topic> topicsFor(const juce::String& operationName) {
         return {Topic::Session};
     if (operationName.startsWith("automation."))
         return {Topic::Automation};
+    // A history step can reverse any kind of edit and does not say which.
+    if (operationName == "history.undo" || operationName == "history.redo")
+        return {Topic::Project,   Topic::Tracks,  Topic::Clips,     Topic::Devices,
+                Topic::Selection, Topic::Session, Topic::Automation};
     return {Topic::Project};
 }
 
@@ -382,6 +386,9 @@ Response RemoteApiService::executeFull(const OperationDescriptor& operation, con
     const bool isCommand = operation.access != OperationAccess::Read;
     const bool isProjectLifecycle =
         operation.name == "project.new" || operation.name == "project.close";
+    // These pop the undo stack themselves; a step opened around them would sit
+    // on top of the entry they mean to take.
+    const bool stepsHistory = operation.name == "history.undo" || operation.name == "history.redo";
     const auto key = idempotencyKey(context);
 
     // Cache lookup must happen under the execution lock. An earlier lookup on
@@ -431,7 +438,7 @@ Response RemoteApiService::executeFull(const OperationDescriptor& operation, con
         // those re-entrant callbacks apart from a genuine concurrent UI edit,
         // so one request produces one revision instead of one per notification.
         const ScopedExecutingThread marker(executingThread_);
-        if (isWrite && !isProjectLifecycle) {
+        if (isWrite && !isProjectLifecycle && !stepsHistory) {
             const ScopedUndoStep step(api_.undo(), operation.summary);
             result = operation.handler(api_, input, handlerContext);
         } else {

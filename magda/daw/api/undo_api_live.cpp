@@ -23,4 +23,28 @@ void UndoApiLive::rollbackCompound() {
     UndoManager::getInstance().rollbackCompoundOperation();
 }
 
+bool UndoApiLive::undo() {
+    return UndoManager::getInstance().undo();
+}
+
+bool UndoApiLive::redo() {
+    return UndoManager::getInstance().redo();
+}
+
+bool UndoApiLive::canUndo() const {
+    return UndoManager::getInstance().canUndo();
+}
+
+bool UndoApiLive::canRedo() const {
+    return UndoManager::getInstance().canRedo();
+}
+
+juce::String UndoApiLive::undoDescription() const {
+    return UndoManager::getInstance().getUndoDescription();
+}
+
+juce::String UndoApiLive::redoDescription() const {
+    return UndoManager::getInstance().getRedoDescription();
+}
+
 }  // namespace magda

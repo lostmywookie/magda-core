@@ -711,6 +711,56 @@ TEST_CASE("One mutating request opens one named undo step", "[remote][service][u
     REQUIRE(api.undo_.compoundDescriptions[0].isNotEmpty());
 }
 
+TEST_CASE("history.undo and history.redo step the shared history with no step of their own",
+          "[remote][service][undo]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    api.undo_.undoSteps = 1;
+
+    const auto before = run(service, "history.get", emptyInput());
+    REQUIRE(before.ok);
+    REQUIRE(static_cast<bool>(before.result["canUndo"]));
+    REQUIRE_FALSE(static_cast<bool>(before.result["canRedo"]));
+    REQUIRE(before.revision == INITIAL_REVISION);
+
+    const auto undone = run(service, "history.undo", emptyInput());
+    REQUIRE(undone.ok);
+    REQUIRE_FALSE(static_cast<bool>(undone.result["canUndo"]));
+    REQUIRE(static_cast<bool>(undone.result["canRedo"]));
+    REQUIRE(undone.result["redoDescription"].toString() == "Stub Step");
+    REQUIRE(undone.revision == INITIAL_REVISION + 1);
+    // A compound opened around the step would be the entry it pops.
+    REQUIRE(api.undo_.compoundDescriptions.empty());
+    REQUIRE(api.undo_.depthAtHistoryStep == std::vector<int>{0});
+
+    // Nothing left to undo: it succeeds, changes nothing and keeps the revision.
+    const auto again = run(service, "history.undo", emptyInput());
+    REQUIRE(again.ok);
+    REQUIRE(again.revision == undone.revision);
+
+    const auto redone = run(service, "history.redo", emptyInput());
+    REQUIRE(redone.ok);
+    REQUIRE(static_cast<bool>(redone.result["canUndo"]));
+    REQUIRE(redone.revision == undone.revision + 1);
+}
+
+TEST_CASE("A history step cannot ride inside a batch", "[remote][service][undo][batch]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    api.undo_.undoSteps = 1;
+
+    juce::Array<juce::var> steps;
+    steps.add(object({{"method", "history.undo"}, {"params", emptyInput()}}));
+    const auto response = run(service, "batch.apply", object({{"steps", steps}}));
+
+    // The batch is itself an open undo step, which is what the undo would pop.
+    REQUIRE_FALSE(response.ok);
+    REQUIRE(response.error.code == ErrorCode::ValidationFailed);
+    REQUIRE(api.undo_.undoSteps == 1);
+}
+
 TEST_CASE("A write that fails inside the handler still closes its undo step",
           "[remote][service][undo]") {
     const MessageThreadRelaxation relaxation;

@@ -13,7 +13,7 @@ namespace magda {
 
 class UndoableCommand;
 
-/// Abstract view onto UndoManager — agent code only enqueues commands.
+/// Abstract view onto UndoManager: agent code enqueues commands, the remote API also steps history.
 class UndoApi {
   public:
     virtual ~UndoApi() = default;
@@ -36,6 +36,17 @@ class UndoApi {
     virtual void endCompound() = 0;
     /// Undo everything the open compound holds; its endCompound() then records nothing.
     virtual void rollbackCompound() = 0;
+
+    /// Step the shared history one entry back or forward; false when there is none.
+    /// Never call inside an open compound: the step would be taken from under it.
+    virtual bool undo() = 0;
+    virtual bool redo() = 0;
+
+    virtual bool canUndo() const = 0;
+    virtual bool canRedo() const = 0;
+    /// Name of the step undo()/redo() would take; empty when there is none.
+    virtual juce::String undoDescription() const = 0;
+    virtual juce::String redoDescription() const = 0;
 };
 
 }  // namespace magda

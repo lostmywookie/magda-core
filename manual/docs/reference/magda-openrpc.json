@@ -47272,6 +47272,192 @@
       "x-transport-scoped": false
     },
     {
+      "name": "history.get",
+      "summary": "Get whether an undo and a redo step exist, and what each would do",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "canUndo": {
+              "type": "boolean"
+            },
+            "canRedo": {
+              "type": "boolean"
+            },
+            "undoDescription": {
+              "type": "string"
+            },
+            "redoDescription": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "canUndo",
+            "canRedo",
+            "undoDescription",
+            "redoDescription"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "history.undo",
+      "summary": "Undo the last edit step, whoever made it",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "canUndo": {
+              "type": "boolean"
+            },
+            "canRedo": {
+              "type": "boolean"
+            },
+            "undoDescription": {
+              "type": "string"
+            },
+            "redoDescription": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "canUndo",
+            "canRedo",
+            "undoDescription",
+            "redoDescription"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "history.redo",
+      "summary": "Redo the last undone edit step",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "canUndo": {
+              "type": "boolean"
+            },
+            "canRedo": {
+              "type": "boolean"
+            },
+            "undoDescription": {
+              "type": "string"
+            },
+            "redoDescription": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "canUndo",
+            "canRedo",
+            "undoDescription",
+            "redoDescription"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
       "name": "transport.get",
       "summary": "Get transport state",
       "paramStructure": "by-name",

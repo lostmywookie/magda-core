@@ -4152,6 +4152,42 @@ HandlerResult transportSeekRelative(MagdaApi& api, const juce::var& input, const
 }
 
 // ===========================================================================
+// Undo history
+// ===========================================================================
+
+namespace {
+
+juce::var historyState(MagdaApi& api) {
+    const auto& undo = api.undo();
+    auto* object = new juce::DynamicObject();
+    object->setProperty("canUndo", undo.canUndo());
+    object->setProperty("canRedo", undo.canRedo());
+    object->setProperty("undoDescription", undo.undoDescription());
+    object->setProperty("redoDescription", undo.redoDescription());
+    return object;
+}
+
+}  // namespace
+
+HandlerResult historyGet(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return HandlerResult::ok(historyState(api));
+}
+
+// The history is the project's, shared with the UI and every other client, so
+// this takes back the latest step whoever made it — what Edit > Undo does.
+HandlerResult historyUndo(MagdaApi& api, const juce::var&, const RequestContext&) {
+    const bool stepped = api.undo().undo();
+    return stepped ? HandlerResult::ok(historyState(api))
+                   : HandlerResult::unchanged(historyState(api));
+}
+
+HandlerResult historyRedo(MagdaApi& api, const juce::var&, const RequestContext&) {
+    const bool stepped = api.undo().redo();
+    return stepped ? HandlerResult::ok(historyState(api))
+                   : HandlerResult::unchanged(historyState(api));
+}
+
+// ===========================================================================
 // Session
 // ===========================================================================
 
