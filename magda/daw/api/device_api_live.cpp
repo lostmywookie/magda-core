@@ -21,6 +21,7 @@
 #include "../core/ChainWalk.hpp"
 #include "../core/DrumGridPads.hpp"
 #include "../core/InsertCcKnobs.hpp"
+#include "../core/LegacyDeviceAliases.hpp"
 #include "../core/PadCommands.hpp"
 #include "../core/ParameterUtils.hpp"
 #include "../core/PluginCapabilities.hpp"
@@ -216,6 +217,38 @@ juce::String safeText(const char* text) {
     return text != nullptr ? juce::String(text) : juce::String();
 }
 
+/**
+ * The role a registry device has in a chain.
+ *
+ * A registry spec says where the device is filed and whether it is an
+ * instrument, and MAGDA's own browser reads "MIDI" there as the role of a
+ * device that produces MIDI. The chain model routes a device's MIDI output on
+ * to the next device only for that role (`DeviceInfo::emitsMidi()`); for an
+ * effect it passes the track's own MIDI around the device instead. So an
+ * Arpeggiator added as a plain effect sat in front of its instrument and
+ * changed nothing: the instrument got the clip's notes, and the notes the
+ * Arpeggiator made went nowhere.
+ *
+ * The two exceptions are the ones the insertion path makes (analysis devices
+ * and the Chord Engine, #2427), repeated here so the catalogue reports the type
+ * a device will have once it is added.
+ */
+DeviceType registryDeviceRole(const juce::String& pluginId, const char* browserCategory,
+                              bool isInstrument) {
+    DeviceInfo device;
+    device.pluginId = pluginId;
+    device.isInstrument = isInstrument;
+    if (safeText(browserCategory) == "MIDI")
+        device.deviceType = DeviceType::MIDI;
+    else
+        device.deviceType = isInstrument ? DeviceType::Instrument : DeviceType::Effect;
+
+    if (daw::audio::isInternalAnalysisPlugin(pluginId))
+        device.deviceType = DeviceType::Analysis;
+    legacy_devices::normalizeChordEngineRole(device);
+    return device.deviceType;
+}
+
 DeviceCatalogEntry entryFromCompiledSpec(const daw::audio::compiled::CompiledPluginSpec& spec) {
     DeviceCatalogEntry entry;
     entry.catalogId = safeText(spec.pluginId);
@@ -224,7 +257,7 @@ DeviceCatalogEntry entryFromCompiledSpec(const daw::audio::compiled::CompiledPlu
     entry.description = safeText(spec.description);
     entry.format = PluginFormat::Internal;
     entry.isInstrument = spec.isInstrument;
-    entry.type = spec.isInstrument ? DeviceType::Instrument : DeviceType::Effect;
+    entry.type = registryDeviceRole(entry.catalogId, spec.browserCategory, spec.isInstrument);
     return entry;
 }
 
@@ -236,7 +269,7 @@ DeviceCatalogEntry entryFromInternalSpec(const daw::audio::InternalPluginSpec& s
     entry.description = safeText(spec.description);
     entry.format = PluginFormat::Internal;
     entry.isInstrument = spec.isInstrument;
-    entry.type = spec.isInstrument ? DeviceType::Instrument : DeviceType::Effect;
+    entry.type = registryDeviceRole(entry.catalogId, spec.browserCategory, spec.isInstrument);
     return entry;
 }
 
@@ -287,31 +320,32 @@ std::optional<DeviceInfo> deviceFromCatalogId(const juce::String& catalogId) {
     if (catalogId.isEmpty())
         return std::nullopt;
 
-    const auto fromSpec = [&catalogId](const char* displayName, bool isInstrument) {
+    const auto fromSpec = [&catalogId](const char* displayName, const char* browserCategory,
+                                       bool isInstrument) {
         DeviceInfo device;
         device.pluginId = catalogId;
         device.name = safeText(displayName);
         device.format = PluginFormat::Internal;
         device.isInstrument = isInstrument;
-        device.deviceType = isInstrument ? DeviceType::Instrument : DeviceType::Effect;
+        device.deviceType = registryDeviceRole(catalogId, browserCategory, isInstrument);
         return device;
     };
 
     if (const auto* spec = daw::audio::compiled::findCompiledPluginSpec(catalogId))
-        return fromSpec(spec->displayName, spec->isInstrument);
+        return fromSpec(spec->displayName, spec->browserCategory, spec->isInstrument);
 
     for (const auto& [variantId, isInstrument] : kInsertVariants)
         if (catalogId == variantId)
             if (const auto* spec = daw::audio::findInternalPluginSpecWithTag("external-insert")) {
-                auto device =
-                    fromSpec(isInstrument ? "External Instrument" : "External FX", isInstrument);
+                auto device = fromSpec(isInstrument ? "External Instrument" : "External FX",
+                                       spec->browserCategory, isInstrument);
                 device.pluginId = spec->pluginId;
                 return device;
             }
 
     if (const auto* spec = daw::audio::findInternalPluginSpec(catalogId);
         spec != nullptr && spec->showInBrowser)
-        return fromSpec(spec->displayName, spec->isInstrument);
+        return fromSpec(spec->displayName, spec->browserCategory, spec->isInstrument);
 
     // External plugins are loaded from the scan record, which carries the
     // fileOrIdentifier the host needs and the catalogue deliberately omits.

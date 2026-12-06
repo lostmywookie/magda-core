@@ -1074,6 +1074,53 @@ TEST_CASE("Adding a device by catalog id is one undo step", "[device-api][mutati
     tracks.clearAllTracks();
 }
 
+TEST_CASE("A device filed under MIDI is added as one that produces MIDI",
+          "[device-api][mutation][catalog]") {
+    // The chain hands a device's MIDI output to the next device only when the
+    // device is declared to produce MIDI. Added as a plain effect, an
+    // Arpeggiator in front of an instrument changed nothing: the instrument got
+    // the clip's own notes and the arpeggiated ones went nowhere.
+    const auto trackId = freshTrack("Arp");
+    auto& tracks = TrackManager::getInstance();
+    DeviceApiLive devices;
+
+    const auto entry = devices.findCatalogEntry("arpeggiator");
+    REQUIRE(entry.has_value());
+    CHECK(entry->type == DeviceType::MIDI);
+
+    const auto deviceId =
+        devices.addDevice(ChainNodePath::trackLevel(trackId), "arpeggiator", /*index=*/-1);
+    REQUIRE(deviceId != INVALID_DEVICE_ID);
+    const auto* added = devices.getDevice(tracks.findDevicePath(deviceId));
+    REQUIRE(added != nullptr);
+    CHECK(added->deviceType == DeviceType::MIDI);
+    CHECK(added->emitsMidi());
+
+    // Filed under MIDI too, but it only listens (#2427): the catalogue says
+    // what the insertion path will make of it.
+    const auto listener = devices.findCatalogEntry("midichordengine");
+    REQUIRE(listener.has_value());
+    CHECK(listener->type == DeviceType::Analysis);
+
+    const auto listenerId =
+        devices.addDevice(ChainNodePath::trackLevel(trackId), "midichordengine", /*index=*/-1);
+    REQUIRE(listenerId != INVALID_DEVICE_ID);
+    const auto* chordEngine = devices.getDevice(tracks.findDevicePath(listenerId));
+    REQUIRE(chordEngine != nullptr);
+    CHECK(chordEngine->deviceType == DeviceType::Analysis);
+    CHECK_FALSE(chordEngine->emitsMidi());
+
+    // Nothing else changes role: every other entry is an instrument or an effect.
+    for (const auto& other : devices.getCatalog()) {
+        if (other.format != PluginFormat::Internal || other.category == "MIDI")
+            continue;
+        INFO("catalog entry: " << other.name);
+        CHECK(other.type != DeviceType::MIDI);
+    }
+
+    tracks.clearAllTracks();
+}
+
 TEST_CASE("Adding a device rejects placements that do not resolve", "[device-api][mutation]") {
     const auto trackId = freshTrack("Bass");
     const auto catalogId = anyCatalogId();
