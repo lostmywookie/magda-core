@@ -1732,9 +1732,13 @@ ProjectManager::RecoveryChoice ProjectManager::promptRecovery(const RecoveryEntr
                          : RecoveryChoice::Cancel;
 }
 
+int ProjectManager::recoveryRetentionDays() {
+    return kRecoveryRetentionDays;
+}
+
 bool ProjectManager::recoverProject(const RecoveryEntry& entry,
                                     const std::function<void(const ProjectInfo&)>& onBeforeCommit,
-                                    UnsavedChangesPolicy policy) {
+                                    UnsavedChangesPolicy policy, bool allowInteractiveRecovery) {
     StagedProjectData staged;
     if (!ProjectSerializer::loadAndStage(entry.snapshot, staged)) {
         reportLoadFailure(entry.snapshot);
@@ -1744,7 +1748,7 @@ bool ProjectManager::recoverProject(const RecoveryEntry& entry,
     if (isDirty_ && (policy == UnsavedChangesPolicy::Refuse ||
                      (policy == UnsavedChangesPolicy::AskUser && !showUnsavedChangesDialog())))
         return false;
-    return commitRecovery(entry, staged, onBeforeCommit);
+    return commitRecovery(entry, staged, onBeforeCommit, allowInteractiveRecovery);
 }
 
 bool ProjectManager::commitRecovery(const RecoveryEntry& entry, StagedProjectData& staged,

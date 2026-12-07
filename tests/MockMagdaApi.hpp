@@ -1345,6 +1345,39 @@ class MockProjectApi : public ProjectApi {
     std::vector<RecentProject> recentProjects() const override {
         return recent;
     }
+    std::vector<RecoveredProject> recovered;
+    bool recoverSucceeds = true;
+    std::vector<RecoveredProject> recoveredProjects() override {
+        return recovered;
+    }
+    int recoveryRetentionDays() const override {
+        return 30;
+    }
+    ProjectRecoveryStatus recoverProject(const juce::String& id, bool discardUnsavedChanges,
+                                         juce::String& error) override {
+        const auto found = std::ranges::find(recovered, id, &RecoveredProject::id);
+        if (found == recovered.end())
+            return ProjectRecoveryStatus::NotFound;
+        if (open && dirty && !discardUnsavedChanges)
+            return ProjectRecoveryStatus::Conflict;
+        if (!recoverSucceeds) {
+            error = "refused by the test";
+            return ProjectRecoveryStatus::Failed;
+        }
+        info = ProjectInfo{};
+        info.name = found->name;
+        open = true;
+        dirty = true;
+        saveTarget = found->originalPath.isNotEmpty();
+        currentPath = found->originalPath;
+        recovered.erase(found);
+        return ProjectRecoveryStatus::Recovered;
+    }
+    bool discardRecoveredProject(const juce::String& id) override {
+        return std::erase_if(recovered, [&id](const RecoveredProject& kept) {
+                   return kept.id == id;
+               }) > 0;
+    }
     void openProjectAsync(const juce::File& source, ProjectOpenOptions options,
                           ProjectFileOperationCallback onComplete) override {
         ++openAsyncCalls;

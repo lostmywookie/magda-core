@@ -4,6 +4,7 @@
 #include "project_api_live.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 
 #include "../audio/plugins/InternalPluginRegistry.hpp"
@@ -22,6 +23,23 @@ void rememberRecentProject(const juce::String& path) {
     auto& config = Config::getInstance();
     config.addRecentProject(path.toStdString());
     config.save();
+}
+
+/// A session keeps its snapshot in a folder of its own; the older single file has none.
+const char* const kLegacyRecoveryId = "legacy";
+
+juce::String recoveryId(const RecoveryEntry& entry) {
+    return entry.directory == juce::File() ? juce::String(kLegacyRecoveryId)
+                                           : entry.directory.getFileName();
+}
+
+std::optional<RecoveryEntry> findRecovery(const juce::String& id) {
+    if (id.isEmpty())
+        return std::nullopt;
+    for (auto& entry : ProjectManager::getInstance().getRecoveryEntries())
+        if (recoveryId(entry) == id)
+            return entry;
+    return std::nullopt;
 }
 
 }  // namespace
@@ -357,6 +375,60 @@ std::vector<RecentProject> ProjectApiLive::recentProjects() const {
             recent.push_back({text, juce::File(text).existsAsFile()});
     }
     return recent;
+}
+
+std::vector<RecoveredProject> ProjectApiLive::recoveredProjects() {
+    std::vector<RecoveredProject> recovered;
+    for (const auto& entry : ProjectManager::getInstance().getRecoveryEntries()) {
+        RecoveredProject item;
+        item.id = recoveryId(entry);
+        item.name = entry.name;
+        item.originalPath = entry.originalFile;
+        item.saved = entry.saved;
+        item.edited = entry.edited;
+        item.version = entry.version;
+        item.tracks = entry.tracks;
+        item.clips = entry.clips;
+        item.sizeBytes = entry.snapshot.getSize();
+        item.legacy = item.id == kLegacyRecoveryId;
+        recovered.push_back(std::move(item));
+    }
+    return recovered;
+}
+
+int ProjectApiLive::recoveryRetentionDays() const {
+    return ProjectManager::recoveryRetentionDays();
+}
+
+ProjectRecoveryStatus ProjectApiLive::recoverProject(const juce::String& id,
+                                                     bool discardUnsavedChanges,
+                                                     juce::String& error) {
+    const auto entry = findRecovery(id);
+    if (!entry)
+        return ProjectRecoveryStatus::NotFound;
+    auto& projects = ProjectManager::getInstance();
+    if (projects.hasOpenProject() && projects.isDirty() && !discardUnsavedChanges)
+        return ProjectRecoveryStatus::Conflict;
+
+    const bool recovered = projects.recoverProject(
+        *entry,
+        [this](const ProjectInfo& info) {
+            if (projectRestorer_)
+                projectRestorer_(info);
+        },
+        discardUnsavedChanges ? ProjectManager::UnsavedChangesPolicy::Discard
+                              : ProjectManager::UnsavedChangesPolicy::Refuse,
+        false);
+    if (!recovered) {
+        error = projects.getLastError();
+        return ProjectRecoveryStatus::Failed;
+    }
+    return ProjectRecoveryStatus::Recovered;
+}
+
+bool ProjectApiLive::discardRecoveredProject(const juce::String& id) {
+    const auto entry = findRecovery(id);
+    return entry && ProjectManager::getInstance().discardRecovery(*entry);
 }
 
 void ProjectApiLive::setEngineTempoWriter(std::function<void(double)> writer) {

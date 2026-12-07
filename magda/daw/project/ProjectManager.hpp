@@ -395,9 +395,13 @@ class ProjectManager {
     static RecoveryChoice promptRecovery(const RecoveryEntry& entry, bool atStartup = false);
     static juce::String describeRecovery(const RecoveryEntry& entry);
     bool markRecoveryOffered(const RecoveryEntry& entry);
+    /// @p allowInteractiveRecovery false keeps every dialog shut, as a caller with no window needs.
     bool recoverProject(const RecoveryEntry& entry,
                         const std::function<void(const ProjectInfo&)>& onBeforeCommit = nullptr,
-                        UnsavedChangesPolicy policy = UnsavedChangesPolicy::AskUser);
+                        UnsavedChangesPolicy policy = UnsavedChangesPolicy::AskUser,
+                        bool allowInteractiveRecovery = true);
+    /// How long a snapshot nobody recovered is kept.
+    static int recoveryRetentionDays();
 
     /** Remove this session's recovery state after the user approves a clean quit. */
     void prepareForCleanShutdown(const juce::File& copiedDataDirectory = {});

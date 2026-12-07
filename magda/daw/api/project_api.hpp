@@ -59,6 +59,26 @@ struct RecentProject {
     bool exists = false;
 };
 
+/** Unsaved work MAGDA kept when a session ended without saving it (File > Recover Unsaved Project). */
+struct RecoveredProject {
+    /// Names the snapshot in recover and discard for as long as it is kept.
+    juce::String id;
+    juce::String name;
+    /// The project file the work belongs to; empty when it was never saved.
+    juce::String originalPath;
+    juce::Time saved;
+    juce::Time edited;
+    /// The MAGDA that wrote it.
+    juce::String version;
+    int tracks = 0;
+    int clips = 0;
+    juce::int64 sizeBytes = 0;
+    /// The single autosave file older versions wrote, rather than a session's snapshot.
+    bool legacy = false;
+};
+
+enum class ProjectRecoveryStatus { Recovered, NotFound, Conflict, Failed };
+
 /// Abstract view onto ProjectManager.
 class ProjectApi {
   public:
@@ -118,6 +138,28 @@ class ProjectApi {
     /** The projects opened or saved lately, the latest first. */
     virtual std::vector<RecentProject> recentProjects() const {
         return {};
+    }
+
+    /** The snapshots of unsaved work that are kept, the latest first. */
+    virtual std::vector<RecoveredProject> recoveredProjects() {
+        return {};
+    }
+    virtual int recoveryRetentionDays() const {
+        return 0;
+    }
+    /**
+     * Open a snapshot in place of the project, as the unsaved project it was. Never opens
+     * a dialog: a dirty project is a Conflict unless its changes are to be discarded.
+     * @p error says why when Failed; the snapshot is kept then.
+     */
+    virtual ProjectRecoveryStatus recoverProject(const juce::String& /*id*/,
+                                                 bool /*discardUnsavedChanges*/,
+                                                 juce::String& /*error*/) {
+        return ProjectRecoveryStatus::NotFound;
+    }
+    /** Delete a snapshot. False when there is none with @p id or it would not go. */
+    virtual bool discardRecoveredProject(const juce::String& /*id*/) {
+        return false;
     }
 
     /// The project's tempo map; null until an engine is wired.

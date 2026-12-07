@@ -1278,6 +1278,69 @@ HandlerResult projectClose(MagdaApi& api, const juce::var& input, const RequestC
     return HandlerResult::ok(projectStatus(project));
 }
 
+// ===== Unsaved work kept from a session that ended without saving it =====
+
+static juce::var recoveryListJson(ProjectApi& project) {
+    const auto when = [](juce::Time time) {
+        return time.toMilliseconds() == 0 ? juce::String() : time.toISO8601(true);
+    };
+    juce::Array<juce::var> entries;
+    for (const auto& recovered : project.recoveredProjects()) {
+        auto* entry = new juce::DynamicObject();
+        entry->setProperty("id", recovered.id);
+        entry->setProperty("name", recovered.name);
+        entry->setProperty("originalPath", recovered.originalPath);
+        entry->setProperty("savedAt", when(recovered.saved));
+        entry->setProperty("editedAt", when(recovered.edited));
+        entry->setProperty("version", recovered.version);
+        entry->setProperty("tracks", recovered.tracks);
+        entry->setProperty("clips", recovered.clips);
+        entry->setProperty("sizeBytes", static_cast<double>(recovered.sizeBytes));
+        entry->setProperty("legacy", recovered.legacy);
+        entries.add(entry);
+    }
+    auto* result = new juce::DynamicObject();
+    result->setProperty("entries", entries);
+    result->setProperty("retentionDays", project.recoveryRetentionDays());
+    return result;
+}
+
+HandlerResult recoveryList(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return HandlerResult::ok(recoveryListJson(api.project()));
+}
+
+HandlerResult recoveryRecover(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& project = api.project();
+    juce::String error;
+    switch (project.recoverProject(input["id"].toString(),
+                                   readBool(input, "discardUnsavedChanges"), error)) {
+        case ProjectRecoveryStatus::NotFound:
+            return HandlerResult::fail(ErrorCode::NotFound, "no recovered project has that id");
+        case ProjectRecoveryStatus::Conflict:
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       "project has unsaved changes; explicitly allow discard");
+        case ProjectRecoveryStatus::Failed:
+            return HandlerResult::fail(ErrorCode::InternalError,
+                                       error.isNotEmpty() ? error
+                                                          : "the project could not be recovered");
+        case ProjectRecoveryStatus::Recovered:
+            break;
+    }
+    return HandlerResult::ok(projectStatus(project));
+}
+
+HandlerResult recoveryDiscard(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& project = api.project();
+    const auto id = input["id"].toString();
+    const auto kept = project.recoveredProjects();
+    if (std::none_of(kept.begin(), kept.end(),
+                     [&id](const RecoveredProject& recovered) { return recovered.id == id; }))
+        return HandlerResult::fail(ErrorCode::NotFound, "no recovered project has that id");
+    if (!project.discardRecoveredProject(id))
+        return HandlerResult::fail(ErrorCode::InternalError, "the snapshot could not be deleted");
+    return HandlerResult::ok(recoveryListJson(project));
+}
+
 static juce::var projectFileJobResult(const ProjectFileOperationResult& operation) {
     auto* result = new juce::DynamicObject();
     result->setProperty("project", toJson(makeProjectDto(operation.project, operation.projectOpen,

@@ -189,6 +189,101 @@ TEST_CASE("project.listRecent answers the application's list", "[remote][arrange
     CHECK_FALSE(static_cast<bool>(listed.result[1]["exists"]));
 }
 
+TEST_CASE("recovery lists, opens and deletes kept unsaved work", "[remote][arrange]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RecoveredProject untitled;
+    untitled.id = "3f2a";
+    untitled.name = "Untitled";
+    untitled.saved = juce::Time(2026, 11, 3, 21, 4, 0);
+    untitled.version = "0.4.0";
+    untitled.tracks = 3;
+    untitled.clips = 5;
+    untitled.sizeBytes = 2048;
+    RecoveredProject song;
+    song.id = "legacy";
+    song.name = "Song";
+    song.originalPath = "C:/Songs/Song/Song.mgd";
+    song.legacy = true;
+    api.project_.recovered = {untitled, song};
+    RemoteApiService service(api);
+
+    const auto listed = run(service, "recovery.list", emptyInput());
+    REQUIRE(listed.ok);
+    REQUIRE(matchesSchema(listed, "recovery.list"));
+    REQUIRE(listed.result["entries"].size() == 2);
+    CHECK(static_cast<int>(listed.result["retentionDays"]) == 30);
+    const auto& first = listed.result["entries"][0];
+    CHECK(first["id"].toString() == "3f2a");
+    CHECK(first["originalPath"].toString().isEmpty());
+    CHECK(first["savedAt"].toString().startsWith("2026-12-03T21:04"));
+    CHECK(static_cast<int>(first["tracks"]) == 3);
+    CHECK(static_cast<double>(first["sizeBytes"]) == 2048.0);
+    // A time nobody wrote down is no time rather than 1970.
+    CHECK(listed.result["entries"][1]["savedAt"].toString().isEmpty());
+    CHECK(static_cast<bool>(listed.result["entries"][1]["legacy"]));
+
+    SECTION("an unsaved project is not replaced unasked") {
+        api.project_.dirty = true;
+        const auto refused = run(service, "recovery.recover", object({{"id", "3f2a"}}));
+        REQUIRE_FALSE(refused.ok);
+        CHECK(refused.error.code == ErrorCode::Conflict);
+        CHECK(api.project_.recovered.size() == 2);
+
+        const auto recovered = run(service, "recovery.recover",
+                                   object({{"id", "3f2a"}, {"discardUnsavedChanges", true}}));
+        REQUIRE(recovered.ok);
+        REQUIRE(matchesSchema(recovered, "recovery.recover"));
+        CHECK(static_cast<bool>(recovered.result["dirty"]));
+        CHECK_FALSE(static_cast<bool>(recovered.result["hasSaveTarget"]));
+        CHECK(recovered.result["path"].toString().isEmpty());
+        CHECK(api.project_.recovered.size() == 1);
+    }
+
+    SECTION("work on a saved project comes back under its file") {
+        const auto recovered = run(service, "recovery.recover", object({{"id", "legacy"}}));
+        REQUIRE(recovered.ok);
+        CHECK(recovered.result["path"].toString() == "C:/Songs/Song/Song.mgd");
+        CHECK(static_cast<bool>(recovered.result["dirty"]));
+        CHECK(static_cast<bool>(recovered.result["hasSaveTarget"]));
+    }
+
+    SECTION("a snapshot that will not load is kept") {
+        api.project_.recoverSucceeds = false;
+        const auto failed = run(service, "recovery.recover", object({{"id", "3f2a"}}));
+        REQUIRE_FALSE(failed.ok);
+        CHECK(failed.error.code == ErrorCode::InternalError);
+        CHECK(failed.error.message.contains("refused by the test"));
+        CHECK(api.project_.recovered.size() == 2);
+    }
+
+    SECTION("discard deletes one and answers the rest") {
+        const auto discarded = run(service, "recovery.discard", object({{"id", "3f2a"}}));
+        REQUIRE(discarded.ok);
+        REQUIRE(matchesSchema(discarded, "recovery.discard"));
+        REQUIRE(discarded.result["entries"].size() == 1);
+        CHECK(discarded.result["entries"][0]["id"].toString() == "legacy");
+    }
+
+    SECTION("an id nobody has is not found") {
+        CHECK(run(service, "recovery.recover", object({{"id", "gone"}})).error.code ==
+              ErrorCode::NotFound);
+        CHECK(run(service, "recovery.discard", object({{"id", "gone"}})).error.code ==
+              ErrorCode::NotFound);
+    }
+
+    SECTION("reading needs no more than read; opening and deleting are edits") {
+        RequestContext reader = fullyGrantedContext();
+        reader.scopes = {Scope::Read};
+        CHECK(run(service, "recovery.list", emptyInput(), reader).ok);
+        CHECK(run(service, "recovery.recover", object({{"id", "3f2a"}}), reader).error.code ==
+              ErrorCode::PermissionDenied);
+        CHECK(run(service, "recovery.discard", object({{"id", "3f2a"}}), reader).error.code ==
+              ErrorCode::PermissionDenied);
+        CHECK(api.project_.recovered.size() == 2);
+    }
+}
+
 TEST_CASE("project.exportMidi writes the arrangement's MIDI clips", "[remote][arrange]") {
     const MessageThreadRelaxation relaxation;
     MockMagdaApi api;

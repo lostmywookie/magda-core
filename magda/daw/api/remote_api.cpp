@@ -6229,6 +6229,57 @@ OperationRegistry::OperationRegistry() {
                 "required":["path","name","exists"],"additionalProperties":false
             }
         })json"));
+    const auto recoveryListSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "entries":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "originalPath":{"type":"string"},
+                    "savedAt":{"type":"string"},
+                    "editedAt":{"type":"string"},
+                    "version":{"type":"string"},
+                    "tracks":{"type":"integer"},
+                    "clips":{"type":"integer"},
+                    "sizeBytes":{"type":"number","minimum":0},
+                    "legacy":{"type":"boolean"}
+                },
+                "required":["id","name","originalPath","savedAt","editedAt","version","tracks",
+                            "clips","sizeBytes","legacy"],
+                "additionalProperties":false
+            }},
+            "retentionDays":{"type":"integer"}
+        },
+        "required":["entries","retentionDays"],"additionalProperties":false
+    })json");
+    add("recovery.list",
+        "List the unsaved work MAGDA kept from sessions that ended without saving it, the "
+        "latest first; originalPath is empty for a project that was never saved, and what "
+        "nobody recovers is deleted after retentionDays days",
+        OperationAccess::Read, &handlers::recoveryList, emptyObjectSchema(), recoveryListSchema);
+    add("recovery.recover",
+        "Open kept unsaved work in place of the project: a never-saved one as an untitled "
+        "project, another under its file, unsaved either way; it then leaves the list",
+        OperationAccess::Write, &handlers::recoveryRecover,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":256},
+                "discardUnsavedChanges":{"type":"boolean"}
+            },
+            "required":["id"],"additionalProperties":false
+        })json"),
+        projectSchema());
+    add("recovery.discard", "Delete kept unsaved work without opening it",
+        OperationAccess::Control, &handlers::recoveryDiscard,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"id":{"type":"string","minLength":1,"maxLength":256}},
+            "required":["id"],"additionalProperties":false
+        })json"),
+        recoveryListSchema);
     add("project.exportMidi",
         "Write the arrangement's MIDI clips to a standard MIDI file at an absolute path: "
         "type 1 has one track per MAGDA track, type 0 one track for all. The project tempo "
@@ -6390,6 +6441,8 @@ OperationRegistry::OperationRegistry() {
         {"project.setTimeSignature", Scope::Edit},
         {"project.setLoopRange", Scope::Edit},
         {"project.new", Scope::Edit},
+        {"recovery.recover", Scope::Edit},
+        {"recovery.discard", Scope::Edit},
         {"project.close", Scope::Edit},
         {"project.open", Scope::Edit},
         {"project.save", Scope::Edit},

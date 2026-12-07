@@ -33,6 +33,11 @@ class ProjectApiLive : public ProjectApi {
     void importDawProjectAsync(const juce::File& source,
                                ProjectFileOperationCallback onComplete) override;
     std::vector<RecentProject> recentProjects() const override;
+    std::vector<RecoveredProject> recoveredProjects() override;
+    int recoveryRetentionDays() const override;
+    ProjectRecoveryStatus recoverProject(const juce::String& id, bool discardUnsavedChanges,
+                                         juce::String& error) override;
+    bool discardRecoveredProject(const juce::String& id) override;
     const TempoMap* tempoMap() const override;
 
     void setEngineTempoWriter(std::function<void(double)> writer);

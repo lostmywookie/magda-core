@@ -64,6 +64,9 @@ HandlerResult projectSetLoopRange(MagdaApi&, const juce::var&, const RequestCont
 HandlerResult projectGetSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectUpdateSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectListRecent(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult recoveryList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult recoveryRecover(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult recoveryDiscard(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectExportMidi(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectExportDawProject(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectImportDawProject(MagdaApi&, const juce::var&, const RequestContext&);
