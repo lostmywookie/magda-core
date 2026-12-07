@@ -7,10 +7,24 @@
 #include <set>
 
 #include "../audio/plugins/InternalPluginRegistry.hpp"
+#include "../core/Config.hpp"
 #include "../project/ProjectManager.hpp"
 #include "../project/serialization/ProjectSerializer.hpp"
 
 namespace magda {
+
+namespace {
+
+/// What File > Open Recent lists: a project this application opened or saved.
+void rememberRecentProject(const juce::String& path) {
+    if (path.isEmpty())
+        return;
+    auto& config = Config::getInstance();
+    config.addRecentProject(path.toStdString());
+    config.save();
+}
+
+}  // namespace
 
 const ProjectInfo& ProjectApiLive::getCurrentProjectInfo() const {
     return ProjectManager::getInstance().getCurrentProjectInfo();
@@ -205,6 +219,7 @@ void ProjectApiLive::openProjectAsync(const juce::File& source, ProjectOpenOptio
                 operation.hasSaveTarget =
                     projects.getCurrentProjectFile().getFullPathName().isNotEmpty();
                 operation.path = projects.getCurrentProjectFile().getFullPathName();
+                rememberRecentProject(operation.path);
             }
             onComplete(std::move(operation));
         });
@@ -236,6 +251,7 @@ void ProjectApiLive::saveProjectAsAsync(const juce::File& destination, ProjectSa
             result.projectDirty = projects.isDirty();
             result.hasSaveTarget = projects.getCurrentProjectFile().getFullPathName().isNotEmpty();
             result.path = projects.getCurrentProjectFile().getFullPathName();
+            rememberRecentProject(result.path);
         }
         if (onComplete)
             onComplete(result);
@@ -275,6 +291,72 @@ void ProjectApiLive::setLoopRange(double startBeats, double endBeats) {
 
 const TempoMap* ProjectApiLive::tempoMap() const {
     return engineTempoMap_ ? engineTempoMap_() : nullptr;
+}
+
+bool ProjectApiLive::editSettings(const std::function<void(ProjectInfo&)>& edit) {
+    auto& projects = ProjectManager::getInstance();
+    if (!projects.hasOpenProject() || !edit)
+        return false;
+
+    auto& info = projects.getMutableProjectInfo();
+    auto edited = info;
+    edit(edited);
+    // Only what the settings dialog holds: everything else has its own writer.
+    info.timelineLengthBars = edited.timelineLengthBars;
+    info.sampleRate = edited.sampleRate;
+    info.renderBitDepth = edited.renderBitDepth;
+    info.bounceBitDepth = edited.bounceBitDepth;
+    info.metadata = edited.metadata;
+    projects.markDirty();
+    // The key has listeners (the transport bar's key chip), so it goes through its setter.
+    projects.setKey(edited.keyRoot, edited.keyQuality);
+    return true;
+}
+
+bool ProjectApiLive::exportDawProject(const juce::File& destination, juce::String& error) {
+    auto& projects = ProjectManager::getInstance();
+    if (projects.exportDawProject(destination))
+        return true;
+    error = projects.getLastError();
+    return false;
+}
+
+void ProjectApiLive::importDawProjectAsync(const juce::File& source,
+                                           ProjectFileOperationCallback onComplete) {
+    ProjectManager::getInstance().importDawProjectAsync(
+        source,
+        [this](const ProjectInfo& info) {
+            if (projectRestorer_)
+                projectRestorer_(info);
+        },
+        [onComplete = std::move(onComplete)](bool succeeded, const juce::String&) {
+            if (!onComplete)
+                return;
+            ProjectFileOperationResult operation;
+            operation.status = succeeded ? ProjectFileOperationStatus::Succeeded
+                                         : ProjectFileOperationStatus::InvalidFormat;
+            if (succeeded) {
+                const auto& projects = ProjectManager::getInstance();
+                operation.project = projects.getCurrentProjectInfo();
+                operation.projectOpen = projects.hasOpenProject();
+                operation.projectDirty = projects.isDirty();
+                operation.hasSaveTarget =
+                    projects.getCurrentProjectFile().getFullPathName().isNotEmpty();
+                operation.path = projects.getCurrentProjectFile().getFullPathName();
+            }
+            onComplete(std::move(operation));
+        },
+        ProjectManager::UnsavedChangesPolicy::Discard);
+}
+
+std::vector<RecentProject> ProjectApiLive::recentProjects() const {
+    std::vector<RecentProject> recent;
+    for (const auto& path : Config::getInstance().getRecentProjects()) {
+        const juce::String text(juce::CharPointer_UTF8(path.c_str()));
+        if (juce::File::isAbsolutePath(text))
+            recent.push_back({text, juce::File(text).existsAsFile()});
+    }
+    return recent;
 }
 
 void ProjectApiLive::setEngineTempoWriter(std::function<void(double)> writer) {

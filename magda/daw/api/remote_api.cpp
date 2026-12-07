@@ -3193,7 +3193,9 @@ OperationRegistry::OperationRegistry() {
     add("jobs.cancel", "Cancel one owned asynchronous job", OperationAccess::Control,
         &handlers::jobsCancel, jobIdInput, remoteJobSchema());
 
-    add("engine.renderRange", "Render an explicit project range to an absolute path",
+    add("engine.renderRange",
+        "Render an explicit project range to an absolute path; with stemTrackId, that track's "
+        "output alone (what feeds it included, the master's devices left out)",
         OperationAccess::Control, &handlers::engineRenderRange, operationInputSchema(R"json({
             "type":"object",
             "properties":{
@@ -3216,6 +3218,7 @@ OperationRegistry::OperationRegistry() {
                 "includeTrackEffects":{"type":"boolean"},
                 "realTime":{"type":"boolean"},
                 "tailSeconds":{"type":"number","minimum":0,"maximum":60},
+                "stemTrackId":{"type":"integer","minimum":0},
                 "overwritePolicy":{"type":"string","enum":["fail","replace"]}
             },
             "required":["path","range","format","sampleRate","bitDepth","dither",
@@ -5238,6 +5241,343 @@ OperationRegistry::OperationRegistry() {
         })json"),
         markerListSchema);
 
+    // -----------------------------------------------------------------------
+    // What the window's Edit, Track and File menus do besides editing one clip or one
+    // track property: saved presets, a copy of a track, a note played into one, edits of
+    // a stretch of time on several tracks, rendering a clip, the project's own settings
+    // and the other files a project is written to.
+    // -----------------------------------------------------------------------
+
+    add("trackPresets.save",
+        "Save a track (its devices, mixer and routing) as a track preset; the name may hold "
+        "folders divided by \"/\". Writes the preset library, not the project",
+        OperationAccess::Control, &handlers::trackPresetsSave, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "trackId":{"type":"integer","minimum":0},
+                "name":{"type":"string","minLength":1,"maxLength":200},
+                "overwritePolicy":{"type":"string","enum":["fail","replace"]}
+            },
+            "required":["trackId","name"],"additionalProperties":false
+        })json"),
+        trackPresetSchema());
+    add("trackPresets.rename", "Rename a saved track preset, or move it to another folder",
+        OperationAccess::Control, &handlers::trackPresetsRename, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "presetId":{"type":"string","minLength":1},
+                "name":{"type":"string","minLength":1,"maxLength":200}
+            },
+            "required":["presetId","name"],"additionalProperties":false
+        })json"),
+        trackPresetSchema());
+    add("trackPresets.remove", "Delete a saved track preset and answer the ones left",
+        OperationAccess::Control, &handlers::trackPresetsRemove, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"presetId":{"type":"string","minLength":1}},
+            "required":["presetId"],"additionalProperties":false
+        })json"),
+        arraySchema(trackPresetSchema()));
+
+    add("devicePresets.save",
+        "Save a device as it is now, its hosted plug-in's state included, as a preset for "
+        "that kind of device; the name may hold folders divided by \"/\"",
+        OperationAccess::Control, &handlers::devicePresetsSave, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "devicePath":{},
+                "name":{"type":"string","minLength":1,"maxLength":200},
+                "overwritePolicy":{"type":"string","enum":["fail","replace"]}
+            },
+            "required":["devicePath","name"],"additionalProperties":false
+        })json"),
+        devicePresetSchema());
+    operations_.back().inputSchema["properties"].getDynamicObject()->setProperty(
+        "devicePath", devicePathSchema());
+    add("devicePresets.rename",
+        "Rename a preset saved in MAGDA, or move it to another folder; a plug-in's own "
+        "preset files are not changed",
+        OperationAccess::Control, &handlers::devicePresetsRename, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "devicePath":{},
+                "presetId":{"type":"string","minLength":1},
+                "name":{"type":"string","minLength":1,"maxLength":200}
+            },
+            "required":["devicePath","presetId","name"],"additionalProperties":false
+        })json"),
+        devicePresetSchema());
+    operations_.back().inputSchema["properties"].getDynamicObject()->setProperty(
+        "devicePath", devicePathSchema());
+    add("devicePresets.remove",
+        "Delete a preset saved in MAGDA and answer the device's presets that are left",
+        OperationAccess::Control, &handlers::devicePresetsRemove, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"devicePath":{},"presetId":{"type":"string","minLength":1}},
+            "required":["devicePath","presetId"],"additionalProperties":false
+        })json"),
+        arraySchema(devicePresetSchema()));
+    operations_.back().inputSchema["properties"].getDynamicObject()->setProperty(
+        "devicePath", devicePathSchema());
+
+    add("tracks.duplicate",
+        // A write's summary names its undo step, so these are kept to a few words. The copy
+        // has the track's devices, sends and routing, and its clips unless content is false; a
+        // group's children and automation lanes are not copied.
+        "Duplicate a track",
+        OperationAccess::Write, &handlers::tracksDuplicate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "trackId":{"type":"integer","minimum":0},
+                "content":{"type":"boolean"},
+                "devices":{"type":"boolean"}
+            },
+            "required":["trackId"],"additionalProperties":false
+        })json"),
+        trackSchema());
+    add("tracks.auditionNote",
+        "Play a note into a track's instrument as the piano roll and a drum pad do: heard, "
+        "never recorded. oneShot ends it after durationMs; on holds it until off",
+        OperationAccess::Control, &handlers::tracksAuditionNote, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "trackId":{"type":"integer","minimum":0},
+                "note":{"type":"integer","minimum":0,"maximum":127},
+                "velocity":{"type":"integer","minimum":1,"maximum":127},
+                "gate":{"type":"string","enum":["oneShot","on","off"]},
+                "durationMs":{"type":"integer","minimum":20,"maximum":5000}
+            },
+            "required":["trackId","note"],"additionalProperties":false
+        })json"),
+        parseSchema(R"json({
+            "type":"object",
+            "properties":{
+                "trackId":{"type":"integer","minimum":0},
+                "note":{"type":"integer","minimum":0,"maximum":127},
+                "gate":{"type":"string","enum":["oneShot","on","off"]}
+            },
+            "required":["trackId","note","gate"],"additionalProperties":false
+        })json"));
+
+    const auto rangeResultSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "trackIds":{"type":"array","items":{"type":"integer","minimum":0}},
+            "allTracks":{"type":"boolean"},
+            "startBeat":{"type":"number"},
+            "endBeat":{"type":"number"}
+        },
+        "required":["trackIds","allTracks","startBeat","endBeat"],"additionalProperties":false
+    })json");
+    const auto beatRangeInput = operationInputSchema(R"json({
+        "type":"object",
+        "properties":{
+            "startBeat":{"type":"number","minimum":0,"maximum":1000000},
+            "endBeat":{"type":"number","exclusiveMinimum":0,"maximum":1000000},
+            "trackIds":{"type":"array","items":{"type":"integer","minimum":0}}
+        },
+        "required":["startBeat","endBeat"],"additionalProperties":false
+    })json");
+    add("range.insertTime",
+        // Clips and automation from atBeat on move right by lengthBeats, a clip across it is
+        // split. No trackIds means every track, and then the markers and the tempo curve move
+        // too.
+        "Insert time",
+        OperationAccess::Write, &handlers::rangeInsertTime, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "atBeat":{"type":"number","minimum":0,"maximum":1000000},
+                "lengthBeats":{"type":"number","exclusiveMinimum":0,"maximum":1000000},
+                "trackIds":{"type":"array","items":{"type":"integer","minimum":0}}
+            },
+            "required":["atBeat","lengthBeats"],"additionalProperties":false
+        })json"),
+        rangeResultSchema);
+    add("range.removeTime",
+        // Cuts a stretch of time out and closes the gap; on every track the markers and the
+        // tempo curve follow. Track automation is left where it is.
+        "Delete time",
+        OperationAccess::Write, &handlers::rangeRemoveTime, beatRangeInput, rangeResultSchema);
+    add("range.clear",
+        // Deletes what the clips hold inside the range and leaves everything else in place.
+        "Clear a time range",
+        OperationAccess::Write, &handlers::rangeClear, beatRangeInput, rangeResultSchema);
+    add("range.duplicate",
+        // Repeats the range after itself, moving what follows right. It goes through the
+        // application's clip clipboard, which then holds the range.
+        "Duplicate a time range",
+        OperationAccess::Write, &handlers::rangeDuplicate, beatRangeInput, rangeResultSchema);
+    // Splits every clip that crosses one of the beats, on the tracks named or on all.
+    add("range.split", "Split clips at beats",
+        OperationAccess::Write, &handlers::rangeSplit, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "beats":{"type":"array","minItems":1,"maxItems":64,
+                         "items":{"type":"number","minimum":0,"maximum":1000000}},
+                "trackIds":{"type":"array","items":{"type":"integer","minimum":0}}
+            },
+            "required":["beats"],"additionalProperties":false
+        })json"),
+        rangeResultSchema);
+
+    add("clips.render",
+        "Render an arrangement clip to audio as a job that answers the new clip. clip: an "
+        "audio clip's own speed, pitch, fades and gain, in its place. instrument: a MIDI "
+        "clip through its track's instrument alone, in its place. newTrack: the clip "
+        "through the whole track, on a new audio track",
+        OperationAccess::Control, &handlers::clipsRender, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "clipId":{"type":"integer","minimum":0},
+                "mode":{"type":"string","enum":["clip","instrument","newTrack"]},
+                "range":{"type":"object","properties":{
+                    "startBeat":{"type":"number","minimum":0,"maximum":1000000},
+                    "endBeat":{"type":"number","exclusiveMinimum":0,"maximum":1000000}
+                },"required":["startBeat","endBeat"],"additionalProperties":false}
+            },
+            "required":["clipId","mode"],"additionalProperties":false
+        })json"),
+        remoteJobSchema());
+    add("clips.flatten",
+        // Writes the clip's loop repeats and offsets out as plain notes over its length.
+        "Flatten a MIDI clip",
+        OperationAccess::Write, &handlers::clipsFlatten, operationInputSchema(R"json({
+            "type":"object","properties":{"clipId":{"type":"integer","minimum":0}},
+            "required":["clipId"],"additionalProperties":false
+        })json"),
+        clipSchema());
+
+    const auto metadataProperties = R"json({
+        "title":{"type":"string","maxLength":1024},
+        "artist":{"type":"string","maxLength":1024},
+        "album":{"type":"string","maxLength":1024},
+        "originalArtist":{"type":"string","maxLength":1024},
+        "composer":{"type":"string","maxLength":1024},
+        "songwriter":{"type":"string","maxLength":1024},
+        "producer":{"type":"string","maxLength":1024},
+        "arranger":{"type":"string","maxLength":1024},
+        "year":{"type":"string","maxLength":64},
+        "genre":{"type":"string","maxLength":1024},
+        "copyright":{"type":"string","maxLength":1024},
+        "website":{"type":"string","maxLength":1024},
+        "comment":{"type":"string","maxLength":16384}
+    })json";
+    auto settingsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "timelineLengthBars":{"type":"integer","minimum":1},
+            "sampleRate":{"type":"number"},
+            "renderBitDepth":{"type":"integer"},
+            "bounceBitDepth":{"type":"integer"},
+            "keyRoot":{"type":"integer","minimum":-1,"maximum":11},
+            "keyQuality":{"type":"string","enum":["major","minor"]},
+            "metadata":{"type":"object","additionalProperties":false}
+        },
+        "required":["timelineLengthBars","sampleRate","renderBitDepth","bounceBitDepth",
+                    "keyRoot","keyQuality","metadata"],
+        "additionalProperties":false
+    })json");
+    settingsSchema["properties"]["metadata"].getDynamicObject()->setProperty(
+        "properties", parseSchema(metadataProperties));
+    add("project.getSettings",
+        "Get the project's settings: the timeline's length, the rate and bit depths its "
+        "renders use, its key (keyRoot -1 is none) and its metadata",
+        OperationAccess::Read, &handlers::projectGetSettings, emptyObjectSchema(),
+        settingsSchema);
+    add("project.updateSettings",
+        "Change project settings; a field left out keeps its value. Not an undo step, as in "
+        "the settings dialog; marks the project unsaved",
+        OperationAccess::Control, &handlers::projectUpdateSettings, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "timelineLengthBars":{"type":"integer","minimum":16,"maximum":4096,
+                                      "multipleOf":16},
+                "sampleRate":{"type":"integer",
+                              "enum":[44100,48000,88200,96000,176400,192000]},
+                "renderBitDepth":{"type":"integer","enum":[16,24,32]},
+                "bounceBitDepth":{"type":"integer","enum":[16,24,32]},
+                "keyRoot":{"type":"integer","minimum":-1,"maximum":11},
+                "keyQuality":{"type":"string","enum":["major","minor"]},
+                "metadata":{"type":"object","additionalProperties":false}
+            },
+            "additionalProperties":false
+        })json"),
+        settingsSchema);
+    operations_.back().inputSchema["properties"]["metadata"].getDynamicObject()->setProperty(
+        "properties", parseSchema(metadataProperties));
+    add("project.listRecent", "List the projects opened or saved lately, the latest first",
+        OperationAccess::Read, &handlers::projectListRecent, emptyObjectSchema(),
+        parseSchema(R"json({
+            "type":"array",
+            "items":{
+                "type":"object",
+                "properties":{
+                    "path":{"type":"string"},
+                    "name":{"type":"string"},
+                    "exists":{"type":"boolean"}
+                },
+                "required":["path","name","exists"],"additionalProperties":false
+            }
+        })json"));
+    add("project.exportMidi",
+        "Write the arrangement's MIDI clips to a standard MIDI file at an absolute path: "
+        "type 1 has one track per MAGDA track, type 0 one track for all. The project tempo "
+        "and meter are written once; the range defaults to the whole song",
+        OperationAccess::Control, &handlers::projectExportMidi, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":4096},
+                "type":{"type":"integer","enum":[0,1]},
+                "range":{"type":"object","properties":{
+                    "startBeat":{"type":"number","minimum":0,"maximum":1000000},
+                    "endBeat":{"type":"number","exclusiveMinimum":0,"maximum":1000000}
+                },"required":["startBeat","endBeat"],"additionalProperties":false},
+                "trackIds":{"type":"array","items":{"type":"integer","minimum":0}},
+                "overwritePolicy":{"type":"string","enum":["fail","replace"]}
+            },
+            "required":["path","overwritePolicy"],"additionalProperties":false
+        })json"),
+        parseSchema(R"json({
+            "type":"object",
+            "properties":{
+                "type":{"type":"integer","enum":[0,1]},
+                "trackCount":{"type":"integer","minimum":1},
+                "clipCount":{"type":"integer","minimum":1},
+                "startBeat":{"type":"number"},
+                "endBeat":{"type":"number"}
+            },
+            "required":["type","trackCount","clipCount","startBeat","endBeat"],
+            "additionalProperties":false
+        })json"));
+    add("project.exportDawProject",
+        "Write the project as a .dawproject archive at an absolute path, for another DAW",
+        OperationAccess::Control, &handlers::projectExportDawProject,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":4096},
+                "overwritePolicy":{"type":"string","enum":["fail","replace"]}
+            },
+            "required":["path","overwritePolicy"],"additionalProperties":false
+        })json"),
+        parseSchema(R"json({
+            "type":"object",
+            "properties":{"bytes":{"type":"integer","minimum":0}},
+            "required":["bytes"],"additionalProperties":false
+        })json"));
+    add("project.importDawProject",
+        "Open a .dawproject archive as a new unsaved project, in place of the open one",
+        OperationAccess::Control, &handlers::projectImportDawProject,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":4096},
+                "dirtyPolicy":{"type":"string","enum":["fail","discard"]}
+            },
+            "required":["path","dirtyPolicy"],"additionalProperties":false
+        })json"),
+        remoteJobSchema());
+
     add("batch.apply",
         "Apply up to 1024 content edits as one undo step, or none if any fails; a step may use "
         "an earlier step's id as {\"$ref\":\"N.id\"}, or an item of its list as "
@@ -5495,6 +5835,29 @@ OperationRegistry::OperationRegistry() {
         {"markers.create", Scope::Edit},
         {"markers.update", Scope::Edit},
         {"markers.remove", Scope::Edit},
+
+        // The preset library is the user's, not the project's, but saving into it is
+        // still a change a read-only client must not make.
+        {"trackPresets.save", Scope::Edit},
+        {"trackPresets.rename", Scope::Edit},
+        {"trackPresets.remove", Scope::Edit},
+        {"devicePresets.save", Scope::Edit},
+        {"devicePresets.rename", Scope::Edit},
+        {"devicePresets.remove", Scope::Edit},
+        {"tracks.duplicate", Scope::Edit},
+        // A note that is heard and never recorded is the transport's kind of control.
+        {"tracks.auditionNote", Scope::Transport},
+        {"range.insertTime", Scope::Edit},
+        {"range.removeTime", Scope::Edit},
+        {"range.clear", Scope::Edit},
+        {"range.duplicate", Scope::Edit},
+        {"range.split", Scope::Edit},
+        {"clips.render", Scope::Edit},
+        {"clips.flatten", Scope::Edit},
+        {"project.updateSettings", Scope::Edit},
+        {"project.exportMidi", Scope::Edit},
+        {"project.exportDawProject", Scope::Edit},
+        {"project.importDawProject", Scope::Edit},
         {"batch.apply", Scope::Edit},
     };
 

@@ -28,6 +28,11 @@ class ProjectApiLive : public ProjectApi {
     void setTempo(double bpm) override;
     void setTimeSignature(int numerator, int denominator) override;
     void setLoopRange(double startBeats, double endBeats) override;
+    bool editSettings(const std::function<void(ProjectInfo&)>& edit) override;
+    bool exportDawProject(const juce::File& destination, juce::String& error) override;
+    void importDawProjectAsync(const juce::File& source,
+                               ProjectFileOperationCallback onComplete) override;
+    std::vector<RecentProject> recentProjects() const override;
     const TempoMap* tempoMap() const override;
 
     void setEngineTempoWriter(std::function<void(double)> writer);

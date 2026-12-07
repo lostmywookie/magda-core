@@ -1302,6 +1302,43 @@ class MockProjectApi : public ProjectApi {
         currentPath.clear();
         return true;
     }
+    std::vector<RecentProject> recent;
+    bool exportSucceeds = true;
+    juce::File lastExportDestination;
+    juce::File lastImportSource;
+    ProjectFileOperationResult importResult = succeededFileOperation();
+    bool editSettings(const std::function<void(ProjectInfo&)>& edit) override {
+        if (!open)
+            return false;
+        edit(info);
+        dirty = true;
+        return true;
+    }
+    bool exportDawProject(const juce::File& destination, juce::String& error) override {
+        lastExportDestination = destination;
+        if (!exportSucceeds) {
+            error = "refused by the test";
+            return false;
+        }
+        return destination.replaceWithText("dawproject");
+    }
+    void importDawProjectAsync(const juce::File& source,
+                               ProjectFileOperationCallback onComplete) override {
+        lastImportSource = source;
+        if (importResult.status == ProjectFileOperationStatus::Succeeded) {
+            open = true;
+            dirty = true;
+            saveTarget = false;
+            currentPath.clear();
+            importResult.project = info;
+            importResult.projectOpen = true;
+            importResult.projectDirty = true;
+        }
+        onComplete(importResult);
+    }
+    std::vector<RecentProject> recentProjects() const override {
+        return recent;
+    }
     void openProjectAsync(const juce::File& source, ProjectOpenOptions options,
                           ProjectFileOperationCallback onComplete) override {
         ++openAsyncCalls;
@@ -2177,6 +2214,20 @@ class MockTimelineApi : public TimelineApi {
         return std::erase_if(markerList, [markerId](const TimelineMarkerInfo& marker) {
                    return marker.id == markerId;
                }) > 0;
+    }
+
+    struct Ripple {
+        TimeRipple kind;
+        double startBeat;
+        double endBeat;
+    };
+    std::vector<Ripple> ripples;
+    std::vector<int> appliedLengths;
+    void rippleMarkers(TimeRipple ripple, double startBeat, double endBeat) override {
+        ripples.push_back({ripple, startBeat, endBeat});
+    }
+    void applyTimelineLength(int bars) override {
+        appliedLengths.push_back(bars);
     }
 
   private:

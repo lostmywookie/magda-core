@@ -28,6 +28,9 @@ class TimelineApiLive : public TimelineApi {
         std::function<int(double, const juce::String&, std::optional<std::uint32_t>)> addMarker;
         std::function<bool(const TimelineMarkerInfo&)> updateMarker;
         std::function<bool(int)> removeMarker;
+        /// Optional: the facade answers without them.
+        std::function<void(TimeRipple, double, double)> rippleMarkers;
+        std::function<void(int)> applyTimelineLength;
 
         bool complete() const {
             return metronome && setMetronome && punch && setPunchRegion && setPunchEnabled &&
@@ -79,6 +82,14 @@ class TimelineApiLive : public TimelineApi {
     }
     bool removeMarker(int markerId) override {
         return available() && hooks_.removeMarker(markerId);
+    }
+    void rippleMarkers(TimeRipple ripple, double startBeat, double endBeat) override {
+        if (hooks_.rippleMarkers)
+            hooks_.rippleMarkers(ripple, startBeat, endBeat);
+    }
+    void applyTimelineLength(int bars) override {
+        if (hooks_.applyTimelineLength)
+            hooks_.applyTimelineLength(bars);
     }
 
   private:

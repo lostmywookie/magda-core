@@ -32,6 +32,9 @@ struct PunchState {
     bool operator==(const PunchState&) const = default;
 };
 
+/** What an edit of a whole stretch of time does to what lies in and after it. */
+enum class TimeRipple { Insert, Delete, Duplicate };
+
 /** A named place on the timeline. */
 struct TimelineMarkerInfo {
     int id = 0;
@@ -76,6 +79,16 @@ class TimelineApi {
     /** False when there is no such marker. The position is kept within the timeline. */
     virtual bool updateMarker(const TimelineMarkerInfo& marker) = 0;
     virtual bool removeMarker(int markerId) = 0;
+
+    /**
+     * Move, drop or copy the markers of a beat range as an all-track edit of time does.
+     * It runs as an undoable command, so it lands in the undo step of the request that
+     * asks for it. Nothing when no timeline is attached.
+     */
+    virtual void rippleMarkers(TimeRipple /*ripple*/, double /*startBeat*/, double /*endBeat*/) {}
+
+    /** Make the timeline as long as the project setting says, as the settings dialog does. */
+    virtual void applyTimelineLength(int /*bars*/) {}
 };
 
 }  // namespace magda

@@ -27,6 +27,7 @@
 #include "../core/ControlTarget.hpp"
 #include "../core/DeviceInfo.hpp"
 #include "../core/DrumGridPads.hpp"
+#include "../core/MidiFileWriter.hpp"
 #include "../core/MidiNoteCommands.hpp"
 #include "../core/ParameterUtils.hpp"
 #include "../core/PluginParameterConfigStore.hpp"
@@ -38,6 +39,7 @@
 #include "../core/TrackInfo.hpp"
 #include "../core/TrackPropertyCommands.hpp"
 #include "../core/TrackTypes.hpp"
+#include "../engine/host/StemRender.hpp"
 #include "../project/ProjectInfo.hpp"
 #include "automation_api.hpp"
 #include "clip_api.hpp"
@@ -927,6 +929,14 @@ HandlerResult engineRenderRange(MagdaApi& api, const juce::var& input,
         endBeat <= startBeat)
         return HandlerResult::fail(ErrorCode::ValidationFailed, "render range is invalid");
 
+    // A stem is one track's output alone, with whatever feeds it: the file a mix engineer
+    // is sent in place of the whole song.
+    const auto stemTrackId =
+        has(input, "stemTrackId") ? static_cast<TrackId>(readInt(input, "stemTrackId"))
+                                  : INVALID_TRACK_ID;
+    if (stemTrackId != INVALID_TRACK_ID && api.tracks().getTrack(stemTrackId) == nullptr)
+        return notFound("track", stemTrackId);
+
     auto cancelled = std::make_shared<std::atomic_bool>(false);
     const auto jobId =
         context.jobs->accept({.kind = "engine.renderRange",
@@ -958,6 +968,12 @@ HandlerResult engineRenderRange(MagdaApi& api, const juce::var& input,
     request.realTimeRender = static_cast<bool>(input["realTime"]);
     request.tailSeconds = static_cast<double>(input["tailSeconds"]);
     request.range = {{startBeat}, {endBeat}};
+    if (stemTrackId != INVALID_TRACK_ID) {
+        request.trackIds = daw::engine_host::stemSources(api.tracks().getTracks(), stemTrackId);
+        request.stemTrackId = stemTrackId;
+        // A stem ends at its track: the master's own devices belong to the mix.
+        request.useMasterPlugins = false;
+    }
 
     auto jobs = context.jobsOwner;
     auto revision = context.revisionOwner;
@@ -1426,6 +1442,234 @@ HandlerResult projectSave(MagdaApi& api, const juce::var&, const RequestContext&
     if (!api.project().saveProject())
         return HandlerResult::fail(ErrorCode::InternalError, "project save failed");
     return HandlerResult::unchanged(projectStatus(api.project()));
+}
+
+namespace {
+
+/// A file an export writes: absolute, of the right kind, and new unless told to replace.
+std::optional<juce::File> resolveExportDestination(const juce::var& input,
+                                                   const juce::StringArray& extensions,
+                                                   Error& error) {
+    auto destination = resolveAbsolutePath(input["path"].toString(), error);
+    if (!destination)
+        return std::nullopt;
+    if (std::ranges::none_of(extensions, [&destination](const juce::String& extension) {
+            return destination->hasFileExtension(extension);
+        })) {
+        error = {ErrorCode::ValidationFailed,
+                 "destination must be a ." + extensions[0] + " file",
+                 {}};
+        return std::nullopt;
+    }
+    if (!destination->getParentDirectory().createDirectory()) {
+        error = {ErrorCode::InternalError, "destination folder could not be created", {}};
+        return std::nullopt;
+    }
+    if (destination->existsAsFile() && input["overwritePolicy"].toString() != "replace") {
+        error = {ErrorCode::Conflict, "destination already exists", {}};
+        return std::nullopt;
+    }
+    return destination;
+}
+
+}  // namespace
+
+HandlerResult projectExportMidi(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    if (!api.project().hasOpenProject())
+        return HandlerResult::fail(ErrorCode::Conflict, "no project is open");
+    Error error;
+    const auto destination = resolveExportDestination(input, {"mid", "midi"}, error);
+    if (!destination)
+        return HandlerResult::fail(std::move(error));
+
+    std::vector<TrackId> wanted;
+    if (const auto* ids = input["trackIds"].getArray())
+        for (const auto& value : *ids) {
+            const auto id = static_cast<TrackId>(static_cast<int>(value));
+            if (api.tracks().getTrack(id) == nullptr)
+                return notFound("track", id);
+            wanted.push_back(id);
+        }
+
+    // The arrangement's MIDI clips, as the window's Export MIDI writes them: what each clip
+    // holds, at the clip's place, cut to the range.
+    const auto clips = api.clips().getArrangementClips();
+    const auto holdsMidi = [&wanted](const ClipInfo& clip) {
+        if (!clip.isMidi() || (clip.midiNotes.empty() && clip.midiCCData.empty() &&
+                               clip.midiPitchBendData.empty() &&
+                               clip.midiProgramChangeData.empty()))
+            return false;
+        return wanted.empty() || std::ranges::find(wanted, clip.trackId) != wanted.end();
+    };
+    double rangeStart = 0.0;
+    double rangeEnd = 0.0;
+    for (const auto& clip : clips)
+        if (holdsMidi(clip))
+            rangeEnd = std::max(rangeEnd, clip.placement.endBeat());
+    if (has(input, "range")) {
+        rangeStart = static_cast<double>(input["range"]["startBeat"]);
+        rangeEnd = static_cast<double>(input["range"]["endBeat"]);
+        if (!(rangeEnd > rangeStart))
+            return HandlerResult::fail(ErrorCode::ValidationFailed,
+                                       "endBeat must be after startBeat");
+    }
+
+    struct TrackMidi {
+        juce::String name;
+        std::vector<const ClipInfo*> clips;
+    };
+    std::vector<TrackMidi> tracks;
+    int clipCount = 0;
+    for (const auto& track : api.tracks().getTracks()) {
+        TrackMidi midi{track.name, {}};
+        for (const auto& clip : clips)
+            if (clip.trackId == track.id && holdsMidi(clip) &&
+                clip.placement.endBeat() > rangeStart && clip.placement.startBeat < rangeEnd)
+                midi.clips.push_back(&clip);
+        clipCount += static_cast<int>(midi.clips.size());
+        if (!midi.clips.empty())
+            tracks.push_back(std::move(midi));
+    }
+    if (tracks.empty())
+        return HandlerResult::fail(ErrorCode::Conflict, "no MIDI clip holds anything there");
+
+    const auto& info = api.project().getCurrentProjectInfo();
+    const double tempo = info.tempo > 0.0 ? info.tempo : 120.0;
+    auto tempoEvent = juce::MidiMessage::tempoMetaEvent(static_cast<int>(60000000.0 / tempo));
+    tempoEvent.setTimeStamp(0.0);
+    auto meterEvent = juce::MidiMessage::timeSignatureMetaEvent(
+        info.timeSignatureNumerator > 0 ? info.timeSignatureNumerator : 4,
+        info.timeSignatureDenominator > 0 ? info.timeSignatureDenominator : 4);
+    meterEvent.setTimeStamp(0.0);
+
+    const int type = readInt(input, "type", 1);
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote(daw::MidiFileWriter::ticksPerQuarter);
+    const auto appendTrack = [&](juce::MidiMessageSequence& sequence, const TrackMidi& track,
+                                 double& lastTick) {
+        for (const auto* clip : track.clips)
+            lastTick = std::max(lastTick, daw::MidiFileWriter::appendClipInRange(
+                                              sequence, clip->midiNotes, clip->midiCCData,
+                                              clip->midiPitchBendData,
+                                              clip->placement.startBeat - rangeStart,
+                                              rangeEnd - rangeStart, 1,
+                                              clip->midiProgramChangeData));
+    };
+    const auto finish = [&file](juce::MidiMessageSequence& sequence, double lastTick) {
+        sequence.sort();
+        auto end = juce::MidiMessage::endOfTrack();
+        end.setTimeStamp(lastTick + 1.0);
+        sequence.addEvent(end);
+        file.addTrack(sequence);
+    };
+    if (type == 0) {
+        juce::MidiMessageSequence sequence;
+        sequence.addEvent(tempoEvent);
+        sequence.addEvent(meterEvent);
+        double lastTick = 0.0;
+        for (const auto& track : tracks)
+            appendTrack(sequence, track, lastTick);
+        finish(sequence, lastTick);
+    } else {
+        juce::MidiMessageSequence conductor;
+        conductor.addEvent(tempoEvent);
+        conductor.addEvent(meterEvent);
+        finish(conductor, -1.0);
+        for (const auto& track : tracks) {
+            juce::MidiMessageSequence sequence;
+            auto name = juce::MidiMessage::textMetaEvent(3, track.name);
+            name.setTimeStamp(0.0);
+            sequence.addEvent(name);
+            double lastTick = 0.0;
+            appendTrack(sequence, track, lastTick);
+            finish(sequence, lastTick);
+        }
+    }
+
+    juce::TemporaryFile temporary(*destination);
+    {
+        juce::FileOutputStream stream(temporary.getFile());
+        if (!stream.openedOk() || !file.writeTo(stream, type == 0 ? 0 : 1))
+            return HandlerResult::fail(ErrorCode::InternalError, "the MIDI file was not written");
+        stream.flush();
+    }
+    if (!temporary.overwriteTargetFileWithTemporary())
+        return HandlerResult::fail(ErrorCode::InternalError, "the MIDI file was not written");
+
+    auto* result = new juce::DynamicObject();
+    result->setProperty("type", type == 0 ? 0 : 1);
+    result->setProperty("trackCount", static_cast<int>(tracks.size()));
+    result->setProperty("clipCount", clipCount);
+    result->setProperty("startBeat", rangeStart);
+    result->setProperty("endBeat", rangeEnd);
+    return HandlerResult::unchanged(result);
+}
+
+HandlerResult projectExportDawProject(MagdaApi& api, const juce::var& input,
+                                      const RequestContext&) {
+    if (!api.project().hasOpenProject())
+        return HandlerResult::fail(ErrorCode::Conflict, "no project is open");
+    Error error;
+    const auto destination = resolveExportDestination(input, {"dawproject"}, error);
+    if (!destination)
+        return HandlerResult::fail(std::move(error));
+
+    // The serializer's own message can name files on disk; it stays off the wire.
+    juce::String detail;
+    if (!api.project().exportDawProject(*destination, detail))
+        return HandlerResult::fail(ErrorCode::InternalError, "the DAWproject was not written");
+    auto* result = new juce::DynamicObject();
+    result->setProperty("bytes", destination->getSize());
+    return HandlerResult::unchanged(result);
+}
+
+HandlerResult projectImportDawProject(MagdaApi& api, const juce::var& input,
+                                      const RequestContext& context) {
+    if (context.jobs == nullptr)
+        return HandlerResult::fail(ErrorCode::InternalError, "project job service is unavailable");
+    Error error;
+    const auto source = resolveAbsolutePath(input["path"].toString(), error);
+    if (!source)
+        return HandlerResult::fail(std::move(error));
+    if (!source->existsAsFile())
+        return HandlerResult::fail(ErrorCode::NotFound, "project source is unavailable");
+    if (!source->hasFileExtension("dawproject"))
+        return HandlerResult::fail(ErrorCode::ValidationFailed,
+                                   "file is not a supported project format");
+
+    auto& project = api.project();
+    if (project.hasOpenProject() && project.isDirty() &&
+        input["dirtyPolicy"].toString() != "discard")
+        return HandlerResult::fail(ErrorCode::Conflict,
+                                   "project has unsaved changes; dirtyPolicy is fail");
+
+    const auto jobId = context.jobs->accept({.kind = "project.importDawProject",
+                                             .ownerClientId = context.clientId,
+                                             .requiredScope = Scope::Edit,
+                                             .acceptedRevision = context.revision,
+                                             .revisionPolicy = JobRevisionPolicy::CheckAtStartOnly,
+                                             .projectBound = false,
+                                             .cancellable = false});
+    if (jobId.isEmpty())
+        return HandlerResult::fail(ErrorCode::InternalError, "import job was not accepted");
+    context.jobs->markRunning(jobId);
+
+    auto jobs = context.jobsOwner;
+    auto revision = context.revisionOwner;
+    project.importDawProjectAsync(
+        *source, [jobs, revision, jobId](ProjectFileOperationResult result) {
+            if (!jobs)
+                return;
+            const auto currentRevision =
+                revision ? revision->load(std::memory_order_acquire) : INITIAL_REVISION;
+            if (result.status == ProjectFileOperationStatus::Succeeded)
+                jobs->complete(jobId, projectFileJobResult(result), currentRevision);
+            else
+                jobs->fail(jobId, projectFileError(result.status, result), currentRevision);
+        });
+
+    const auto job = context.jobs->get(jobId, context.clientId, context.scopes, error);
+    return job ? HandlerResult::unchanged(toJson(*job)) : HandlerResult::fail(std::move(error));
 }
 
 HandlerResult projectSetTempo(MagdaApi& api, const juce::var& input, const RequestContext&) {
@@ -5371,6 +5615,146 @@ HandlerResult joinByRender(MagdaApi& api, const std::vector<ClipId>& ids,
 }
 
 }  // namespace
+
+namespace {
+
+/// Puts a rendered file in the arrangement and answers the clip that plays it.
+using PlaceRender = std::function<ClipId(MagdaApi&, const juce::File&)>;
+
+/**
+ * Renders one clip off the message thread as a job and, when the render lands with the clip
+ * as it was, lets @p place put the file in the arrangement: what Render Clip and the two
+ * bounces do behind a progress window in the application.
+ */
+HandlerResult renderClipAsJob(MagdaApi& api, ClipId clipId, OfflineRenderRequest request,
+                              PlaceRender place, const RequestContext& context) {
+    const auto before = juce::JSON::toString(clipJson(api, *api.clips().getClip(clipId)));
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    const auto jobId =
+        context.jobs->accept({.kind = "clips.render",
+                              .ownerClientId = context.clientId,
+                              .requiredScope = Scope::Edit,
+                              .acceptedRevision = context.revision,
+                              .revisionPolicy = JobRevisionPolicy::CheckAtStartOnly,
+                              .projectBound = true,
+                              .cancellable = true},
+                             [cancelled] { cancelled->store(true, std::memory_order_release); });
+    if (jobId.isEmpty())
+        return HandlerResult::fail(ErrorCode::InternalError, "render job was not accepted");
+
+    auto jobs = context.jobsOwner;
+    auto revision = context.revisionOwner;
+    const auto owner = context.clientId;
+    const auto rendered = request.destination;
+    auto* live = &api;
+    const auto started = context.engineJobs->renderRange(
+        std::move(request), cancelled,
+        [jobs, jobId](double progress) {
+            if (jobs)
+                jobs->reportProgress(jobId, std::clamp(progress, 0.0, 1.0));
+        },
+        [jobs, revision, jobId, owner, rendered, live, clipId, before,
+         place = std::move(place)](EngineJobResult result) {
+            if (!jobs)
+                return;
+            const auto now = [&revision] {
+                return revision ? revision->load(std::memory_order_acquire) : INITIAL_REVISION;
+            };
+            const auto refuse = [&](Error error) {
+                rendered.deleteFile();
+                jobs->fail(jobId, std::move(error), now());
+            };
+            if (result.status == EngineJobResultStatus::Cancelled)
+                return refuse({ErrorCode::Cancelled, "render was cancelled", {}});
+            if (result.status != EngineJobResultStatus::Succeeded)
+                return refuse({ErrorCode::InternalError, "the clip did not render", {}});
+            Error lookup;
+            const auto job = jobs->get(jobId, owner, allScopes(), lookup);
+            if (!job ||
+                (job->state != RemoteJobState::Accepted && job->state != RemoteJobState::Running)) {
+                rendered.deleteFile();
+                return;
+            }
+            const auto* clip = live->clips().getClip(clipId);
+            if (clip == nullptr || juce::JSON::toString(clipJson(*live, *clip)) != before)
+                return refuse({ErrorCode::Conflict, "the clip changed while it rendered", {}});
+            const auto* placed = live->clips().getClip(place(*live, rendered));
+            if (placed == nullptr)
+                return refuse({ErrorCode::InternalError, "the rendered clip was not placed", {}});
+            jobs->complete(jobId, clipJson(*live, *placed), now());
+        });
+
+    if (started == EngineJobStartStatus::Started)
+        context.jobs->markRunning(jobId);
+    else
+        context.jobs->fail(jobId, engineStartError(started), context.revision);
+    Error error;
+    const auto job = currentJob(*context.jobs, jobId, context, error);
+    return !job.isVoid() ? HandlerResult::unchanged(job) : HandlerResult::fail(std::move(error));
+}
+
+}  // namespace
+
+HandlerResult clipsRender(MagdaApi& api, const juce::var& input, const RequestContext& context) {
+    if (context.jobs == nullptr || context.engineJobs == nullptr)
+        return HandlerResult::fail(ErrorCode::InternalError,
+                                   "engine file services are unavailable");
+    const auto clipId = static_cast<ClipId>(readInt(input, "clipId"));
+    const auto* clip = api.clips().getClip(clipId);
+    if (clip == nullptr)
+        return notFound("clip", clipId);
+    if (clip->view != ClipView::Arrangement)
+        return HandlerResult::fail(ErrorCode::Conflict, "only an arrangement clip renders");
+
+    const auto mode = input["mode"].toString();
+    OfflineRenderRequest request;
+    if (mode == "clip") {
+        // The clip as it sounds before the track's devices: its speed, pitch, warp, fades
+        // and gain written into a new file that takes its place.
+        if (!clip->isAudio())
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       "mode clip takes an audio clip; a MIDI clip bounces");
+        if (has(input, "range"))
+            return HandlerResult::fail(ErrorCode::ValidationFailed,
+                                       "mode clip renders the whole clip");
+        const std::vector<ClipId> ids{clipId};
+        if (!ReplaceWithRenderedClipCommand::spanHoldsOnly(ids))
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       "another clip plays under this clip; move it first");
+        if (!ReplaceWithRenderedClipCommand::fillRender(request, ids))
+            return HandlerResult::fail(ErrorCode::Conflict, "the clip has nothing to render");
+        request.clipIds = ids;
+        return renderClipAsJob(
+            api, clipId, std::move(request),
+            [ids](MagdaApi& live, const juce::File& rendered) {
+                return runCommandAndRead<ReplaceWithRenderedClipCommand>(
+                    live,
+                    [](const ReplaceWithRenderedClipCommand& command) {
+                        return command.getJoinedClipId();
+                    },
+                    ids, rendered);
+            },
+            context);
+    }
+
+    BounceRenderPlan plan;
+    plan.toNewTrack = mode == "newTrack";
+    BounceRange range;
+    if (has(input, "range"))
+        range = {static_cast<double>(input["range"]["startBeat"]),
+                 static_cast<double>(input["range"]["endBeat"])};
+    juce::String refusal;
+    if (!fillBounceRender(request, plan, clipId, range, api.project().tempoMap(), refusal))
+        return HandlerResult::fail(ErrorCode::Conflict, refusal);
+    return renderClipAsJob(
+        api, clipId, std::move(request),
+        [clipId, plan](MagdaApi& live, const juce::File& rendered) {
+            return runCommandAndRead<PlaceBouncedClipCommand>(
+                live, [](const PlaceBouncedClipCommand& command) { return command.getNewClipId(); },
+                clipId, plan, rendered);
+        },
+        context);
+}
 
 HandlerResult clipsJoin(MagdaApi& api, const juce::var& input, const RequestContext& context) {
     std::vector<const ClipInfo*> clips;

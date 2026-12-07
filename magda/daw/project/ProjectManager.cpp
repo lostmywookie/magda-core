@@ -716,9 +716,13 @@ bool ProjectManager::exportDawProject(const juce::File& file) {
 
 void ProjectManager::importDawProjectAsync(
     const juce::File& file, const std::function<void(const ProjectInfo&)>& onBeforeCommit,
-    const std::function<void(bool, const juce::String&)>& onComplete) {
+    const std::function<void(bool, const juce::String&)>& onComplete,
+    UnsavedChangesPolicy unsavedChanges) {
     // Pre-flight checks on the message thread.
-    if (isDirty_ && !showUnsavedChangesDialog()) {
+    const bool keepUnsaved =
+        isDirty_ && (unsavedChanges == UnsavedChangesPolicy::Refuse ||
+                     (unsavedChanges == UnsavedChangesPolicy::AskUser && !showUnsavedChangesDialog()));
+    if (keepUnsaved) {
         if (onComplete)
             onComplete(false, {});  // empty error = user cancelled
         return;

@@ -26,6 +26,7 @@ target_sources(magda_daw PRIVATE
     remote_sidechain_handlers.cpp
     remote_settings_handlers.cpp
     remote_timeline_handlers.cpp
+    remote_arrange_handlers.cpp
     remote_speech_analysis.cpp
     remote_speech_to_text.cpp
     remote_scopes.cpp

@@ -53,6 +53,12 @@ struct ProjectFileOperationResult {
 
 using ProjectFileOperationCallback = std::function<void(ProjectFileOperationResult)>;
 
+/** A project the application opened or saved lately. */
+struct RecentProject {
+    juce::String path;
+    bool exists = false;
+};
+
 /// Abstract view onto ProjectManager.
 class ProjectApi {
   public:
@@ -82,6 +88,37 @@ class ProjectApi {
     virtual void setTempo(double bpm) = 0;
     virtual void setTimeSignature(int numerator, int denominator) = 0;
     virtual void setLoopRange(double startBeats, double endBeats) = 0;
+
+    /**
+     * Change what the project settings dialog holds: the timeline's length, the render
+     * rate and bit depths, the key and the metadata. @p edit changes a copy the project
+     * then takes; as in the dialog it is not an undo step and marks the project unsaved.
+     * False when no project is open.
+     */
+    virtual bool editSettings(const std::function<void(ProjectInfo&)>& /*edit*/) {
+        return false;
+    }
+
+    /** Write the project as a .dawproject archive; @p error says why when false. */
+    virtual bool exportDawProject(const juce::File& /*destination*/, juce::String& error) {
+        error = "DAWproject export is unavailable";
+        return false;
+    }
+
+    /**
+     * Replace the project with a .dawproject archive, as an unsaved project. The caller
+     * has settled what happens to unsaved changes: they are discarded.
+     */
+    virtual void importDawProjectAsync(const juce::File& /*source*/,
+                                       ProjectFileOperationCallback onComplete) {
+        if (onComplete)
+            onComplete({});
+    }
+
+    /** The projects opened or saved lately, the latest first. */
+    virtual std::vector<RecentProject> recentProjects() const {
+        return {};
+    }
 
     /// The project's tempo map; null until an engine is wired.
     virtual const TempoMap* tempoMap() const = 0;

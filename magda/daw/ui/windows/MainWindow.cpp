@@ -32,6 +32,7 @@
 #include "../panels/TransportPanel.hpp"
 #include "../state/KeyMappingStore.hpp"
 #include "../state/TimelineController.hpp"
+#include "../state/MarkerRippleCommand.hpp"
 #include "../state/TimelineEvents.hpp"
 #include "../themes/ActiveTheme.hpp"
 #include "../themes/DialogLookAndFeel.hpp"
@@ -1398,6 +1399,24 @@ void MainWindow::MainComponent::setupAudioEngineCallbacks(AudioEngine* engine) {
                         return false;
                     timeline.dispatch(RemoveMarkerEvent{markerId});
                     return true;
+                },
+            // An edit of time on every track takes the markers with it, as the Edit
+            // menu's own commands do; the command joins the caller's undo step.
+            .rippleMarkers =
+                [](magda::TimeRipple ripple, double startBeat, double endBeat) {
+                    const auto mode = ripple == magda::TimeRipple::Insert
+                                          ? RippleMarkersCommand::Mode::Insert
+                                          : ripple == magda::TimeRipple::Delete
+                                                ? RippleMarkersCommand::Mode::Delete
+                                                : RippleMarkersCommand::Mode::Duplicate;
+                    UndoManager::getInstance().executeCommand(
+                        std::make_unique<RippleMarkersCommand>(mode, startBeat, endBeat));
+                },
+            .applyTimelineLength =
+                [this](int bars) {
+                    auto& timeline = mainView->getTimelineController();
+                    timeline.dispatch(SetTimelineLengthBeatsEvent{
+                        static_cast<double>(bars) * timeline.getState().tempo.beatsPerBar()});
                 },
         });
     }

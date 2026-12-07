@@ -212,10 +212,13 @@ class ProjectManager {
      * background thread; commit + notifications happen on the message thread.
      * Mirrors loadProjectAsync so a large import does not freeze the UI.
      * @param onComplete (success, errorMessage); empty error on user cancel.
+     * @param unsavedChanges What an unsaved project means: ask in a dialog (the window),
+     *        refuse, or discard without asking (a caller with no window to ask in).
      */
-    void importDawProjectAsync(const juce::File& file,
-                               const std::function<void(const ProjectInfo&)>& onBeforeCommit,
-                               const std::function<void(bool, const juce::String&)>& onComplete);
+    void importDawProjectAsync(
+        const juce::File& file, const std::function<void(const ProjectInfo&)>& onBeforeCommit,
+        const std::function<void(bool, const juce::String&)>& onComplete,
+        UnsavedChangesPolicy unsavedChanges = UnsavedChangesPolicy::AskUser);
 
     /**
      * @brief Load project asynchronously (heavy I/O on background thread, commit on message thread)

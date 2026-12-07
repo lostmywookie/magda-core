@@ -437,7 +437,7 @@ class ReplaceWithRenderedClipCommand : public UndoableCommand {
     ReplaceWithRenderedClipCommand(std::vector<ClipId> clipIds, juce::File rendered);
 
     juce::String getDescription() const override {
-        return "Join Clips";
+        return clipIds_.size() == 1 ? "Render Clip" : "Join Clips";
     }
 
     void execute() override;
@@ -884,6 +884,62 @@ class BounceToNewTrackCommand : public UndoableCommand {
     juce::String getErrorMessage() const {
         return errorMessage_;
     }
+};
+
+/**
+ * @brief The render a bounce of one clip makes, for a caller that renders it itself.
+ *
+ * BounceInPlaceCommand and BounceToNewTrackCommand render inside execute() behind a
+ * progress window. A caller with no window (the remote API) asks for the same render
+ * here, runs it off the message thread and then places the file with
+ * PlaceBouncedClipCommand.
+ */
+struct BounceRenderPlan {
+    /// False: the instrument alone, replacing the clip. True: the whole chain, on a new track.
+    bool toNewTrack = false;
+    BounceRenderRange range;
+};
+
+/**
+ * @brief Fill @p request and @p plan for a bounce of @p clipId.
+ *
+ * In place needs a MIDI clip on a track with an instrument. A track with an external
+ * insert is refused: its return only exists live, and capturing it takes the window's
+ * real-time pass. @p refusal says why when the answer is false.
+ */
+bool fillBounceRender(OfflineRenderRequest& request, BounceRenderPlan& plan, ClipId clipId,
+                      const BounceRange& requestedRange, const TempoMap* tempoMap,
+                      juce::String& refusal);
+
+/**
+ * @brief Places a file a bounce rendered, as the bounce commands do after their render.
+ *
+ * In place it replaces the clip's range with the audio; to a new track it makes the
+ * track after the source and leaves the clip alone. Undo puts everything back. The
+ * rendered file stays, so a redo needs no render.
+ */
+class PlaceBouncedClipCommand : public UndoableCommand {
+  public:
+    PlaceBouncedClipCommand(ClipId clipId, BounceRenderPlan plan, juce::File rendered);
+
+    juce::String getDescription() const override {
+        return plan_.toNewTrack ? "Bounce To New Track" : "Bounce In Place";
+    }
+
+    void execute() override;
+    void undo() override;
+
+    ClipId getNewClipId() const {
+        return newClipId_;
+    }
+
+  private:
+    ClipId clipId_;
+    BounceRenderPlan plan_;
+    juce::File rendered_;
+    BounceInPlaceReplacement replacement_;
+    ClipId newClipId_ = INVALID_CLIP_ID;
+    TrackId newTrackId_ = INVALID_TRACK_ID;
 };
 
 /**

@@ -2584,6 +2584,113 @@ void BounceToNewTrackCommand::undo() {
 }
 
 // ============================================================================
+// A bounce rendered by the caller: the render it asks for, and placing its file
+// ============================================================================
+
+bool fillBounceRender(OfflineRenderRequest& request, BounceRenderPlan& plan, ClipId clipId,
+                      const BounceRange& requestedRange, const TempoMap* tempoMap,
+                      juce::String& refusal) {
+    const auto* clip = ClipManager::getInstance().getClip(clipId);
+    if (clip == nullptr) {
+        refusal = "the clip is gone";
+        return false;
+    }
+    if (clip->view != ClipView::Arrangement) {
+        refusal = "only an arrangement clip bounces";
+        return false;
+    }
+    const auto* track = TrackManager::getInstance().getTrack(clip->trackId);
+    if (!plan.toNewTrack && (!clip->isMidi() || track == nullptr || !track->hasInstrument())) {
+        refusal = "bouncing in place takes a MIDI clip on a track with an instrument";
+        return false;
+    }
+    if (trackNeedsInsertCapture(clip->trackId)) {
+        refusal = "the track has an external insert, which only a real-time bounce captures";
+        return false;
+    }
+
+    auto rendersDir = ProjectManager::getInstance().getRendersDirectory();
+    if (rendersDir == juce::File() || rendersDir.createDirectory().failed() ||
+        !rendersDir.hasWriteAccess()) {
+        refusal = "the project's renders folder cannot be written";
+        return false;
+    }
+    const auto trackName = track != nullptr ? track->name : juce::String("Track");
+    const auto clipName = clip->name.isNotEmpty() ? clip->name : juce::String("clip");
+
+    plan.range = resolveBounceRenderRange(*clip, requestedRange, tempoMap, !plan.toNewTrack);
+    const auto& project = ProjectManager::getInstance().getCurrentProjectInfo();
+    request.destination = rendersDir.getNonexistentChildFile(
+        expandBouncePattern(clipName, trackName), ".wav", false);
+    request.bitDepth = project.bounceBitDepth;
+    request.sampleRate = project.sampleRate;
+    request.usePlugins = true;
+    request.useMasterPlugins = false;
+    // In place is the instrument's own output: the effects after it stay live on the track.
+    request.useTrackEffects = plan.toNewTrack;
+    request.range = {{plan.range.startBeats}, {plan.range.endBeats}};
+    request.tailSeconds = kBounceTailSeconds;
+    request.trackIds = {clip->trackId};
+    request.clipIds = {clipId};
+    return true;
+}
+
+PlaceBouncedClipCommand::PlaceBouncedClipCommand(ClipId clipId, BounceRenderPlan plan,
+                                                 juce::File rendered)
+    : clipId_(clipId), plan_(plan), rendered_(std::move(rendered)) {}
+
+void PlaceBouncedClipCommand::execute() {
+    newClipId_ = INVALID_CLIP_ID;
+    newTrackId_ = INVALID_TRACK_ID;
+    auto& clipManager = ClipManager::getInstance();
+    const auto* clip = clipManager.getClip(clipId_);
+    if (clip == nullptr || !rendered_.existsAsFile())
+        return;
+    const auto name = clip->name;
+    const auto colour = clip->colour;
+    const auto sourceTrackId = clip->trackId;
+
+    if (plan_.toNewTrack) {
+        auto& trackManager = TrackManager::getInstance();
+        newTrackId_ = trackManager.createTrack(
+            name.isNotEmpty() ? name + " (bounced)" : juce::String("Bounced"), TrackType::Media);
+        const int sourceIndex = trackManager.getTrackIndex(sourceTrackId);
+        if (sourceIndex >= 0)
+            trackManager.moveTrack(newTrackId_, sourceIndex + 1);
+        newClipId_ = clipManager.createAudioClipBeats(newTrackId_, plan_.range.startBeats,
+                                                      plan_.range.lengthBeats(),
+                                                      rendered_.getFullPathName(),
+                                                      ClipView::Arrangement);
+    } else {
+        replacement_.setOriginalClip(*clip);
+        if (!replacement_.replace(clipManager, clipId_, plan_.range, rendered_.getFullPathName(),
+                                  currentProjectBpm()))
+            return;
+        newClipId_ = replacement_.getNewClipId();
+    }
+
+    if (auto* placed = clipManager.getClip(newClipId_)) {
+        placed->colour = colour;
+        placed->name = name.isNotEmpty() ? name : rendered_.getFileNameWithoutExtension();
+        clipManager.forceNotifyClipsChanged();
+    }
+}
+
+void PlaceBouncedClipCommand::undo() {
+    auto& clipManager = ClipManager::getInstance();
+    if (plan_.toNewTrack) {
+        if (newClipId_ != INVALID_CLIP_ID)
+            clipManager.deleteClip(newClipId_);
+        if (newTrackId_ != INVALID_TRACK_ID)
+            TrackManager::getInstance().deleteTrack(newTrackId_);
+    } else if (newClipId_ != INVALID_CLIP_ID) {
+        replacement_.undo(clipManager);
+    }
+    newClipId_ = INVALID_CLIP_ID;
+    newTrackId_ = INVALID_TRACK_ID;
+}
+
+// ============================================================================
 // FlattenMidiClipCommand
 // ============================================================================
 

@@ -61,9 +61,18 @@ HandlerResult projectSave(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectSetTempo(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectSetTimeSignature(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult projectSetLoopRange(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectGetSettings(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectUpdateSettings(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectListRecent(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectExportMidi(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectExportDawProject(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult projectImportDawProject(MagdaApi&, const juce::var&, const RequestContext&);
 
 // Saved track-chain presets
 HandlerResult trackPresetsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult trackPresetsSave(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult trackPresetsRename(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult trackPresetsRemove(MagdaApi&, const juce::var&, const RequestContext&);
 
 // Tracks
 HandlerResult tracksList(MagdaApi&, const juce::var&, const RequestContext&);
@@ -75,6 +84,15 @@ HandlerResult tracksUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult tracksDelete(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult tracksGroup(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult tracksMove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult tracksDuplicate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult tracksAuditionNote(MagdaApi&, const juce::var&, const RequestContext&);
+
+// A stretch of time on several tracks at once
+HandlerResult rangeInsertTime(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult rangeRemoveTime(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult rangeClear(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult rangeDuplicate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult rangeSplit(MagdaApi&, const juce::var&, const RequestContext&);
 
 // Track audio/MIDI routing
 HandlerResult routingListEndpoints(MagdaApi&, const juce::var&, const RequestContext&);
@@ -109,6 +127,8 @@ HandlerResult clipsUpdateAudio(MagdaApi&, const juce::var&, const RequestContext
 HandlerResult clipsSetCrossfade(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clipsSplit(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clipsJoin(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clipsRender(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clipsFlatten(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clipsAnalyzeSpeech(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clipsAddMidiNote(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clipsListMidiEvents(MagdaApi&, const juce::var&, const RequestContext&);
@@ -136,6 +156,9 @@ HandlerResult padsSwap(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult padsUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesCatalog(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicePresetsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult devicePresetsSave(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult devicePresetsRename(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult devicePresetsRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesApplyPreset(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesReplace(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesAdd(MagdaApi&, const juce::var&, const RequestContext&);
