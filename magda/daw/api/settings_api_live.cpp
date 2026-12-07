@@ -14,6 +14,9 @@
 #include "../core/TrackManager.hpp"
 #include "../engine/AudioEngine.hpp"
 #include "../engine/PluginService.hpp"
+#include "../media_db/MediaDbContext.hpp"
+#include "../media_db/MediaModelDownloader.hpp"
+#include "../stem_separation/StemModelDownloader.hpp"
 
 namespace magda {
 
@@ -308,6 +311,203 @@ void SettingsApiLive::setPluginScanOptions(const PluginScanOptions& options) {
         excluded.push_back(known != before.end() ? *known : ExcludedPlugin{path, "unknown", {}});
     }
     service.setExcludedPlugins(excluded);
+}
+
+// ===========================================================================
+// Models fetched on request
+// ===========================================================================
+
+namespace {
+
+using media::MediaModelDownloader;
+using stems::StemModel;
+using stems::StemModelDownloader;
+
+/// A downloader and the last thing it reported; it reports on the message thread.
+template <typename Downloader> struct ModelDownload {
+    template <typename... Args>
+    explicit ModelDownload(Args&&... args) : downloader(std::forward<Args>(args)...) {}
+
+    Downloader downloader;
+    typename Downloader::Progress last;
+};
+
+/// What a download that runs, or the one that ran last, adds to a model's row.
+template <typename Phase>
+void describeDownload(ModelView& view, bool running, Phase phase, juce::int64 done,
+                      juce::int64 total, const juce::String& error) {
+    if (running) {
+        view.state = phase == Phase::Verifying ? "verifying" : "downloading";
+        view.bytesDone = done;
+        view.bytesTotal = total > 0 ? total : view.sizeBytes;
+    } else if (phase == Phase::Failed) {
+        view.state = "failed";
+        view.error = error;
+    }
+}
+
+SettingsApiLive::ModelSource mediaModel(const char* id, MediaModelDownloader::Bundle bundle) {
+    const auto state = std::make_shared<ModelDownload<MediaModelDownloader>>(bundle);
+    SettingsApiLive::ModelSource source;
+    source.id = id;
+    source.view = [state, bundle] {
+        ModelView view;
+        view.name = MediaModelDownloader::displayName(bundle);
+        view.purpose = "media";
+        view.sizeBytes = MediaModelDownloader::expectedTotalBytes(bundle);
+        view.installed = MediaModelDownloader::isInstalled(bundle);
+        view.removable = view.installed;
+        // The folder is made from UTF-8 bytes, so that is what its text is.
+        view.location =
+            juce::String::fromUTF8(media::MediaDbContext::modelsDir().string().c_str());
+        view.source = MediaModelDownloader::sourceUrl(bundle);
+        const auto& last = state->last;
+        describeDownload(view, state->downloader.isRunning(), last.phase, last.bytesDoneAll,
+                         last.totalBytesAll, last.errorMessage);
+        return view;
+    };
+    source.download = [state](const juce::String&) {
+        state->last = {};
+        state->last.phase = MediaModelDownloader::Phase::Downloading;
+        state->downloader.start(
+            [weak = std::weak_ptr(state)](const MediaModelDownloader::Progress& progress) {
+                if (const auto alive = weak.lock())
+                    alive->last = progress;
+            });
+        return juce::String();
+    };
+    source.cancel = [state] { state->downloader.cancel(); };
+    source.remove = [state, bundle] {
+        state->last = {};
+        return MediaModelDownloader::remove(bundle) ? juce::String()
+                                                    : juce::String("its files could not be deleted");
+    };
+    return source;
+}
+
+SettingsApiLive::ModelSource stemModel(const char* id, StemModel model) {
+    const auto state = std::make_shared<ModelDownload<StemModelDownloader>>(model);
+    SettingsApiLive::ModelSource source;
+    source.id = id;
+    source.view = [state, model] {
+        ModelView view;
+        view.name = StemModelDownloader::displayName(model);
+        view.purpose = "stems";
+        view.sizeBytes = StemModelDownloader::expectedTotalBytes(model);
+        view.installed = StemModelDownloader::isInstalled(model);
+        view.removable = view.installed;
+        view.location = StemModelDownloader::modelsDir().getFullPathName();
+        view.source = StemModelDownloader::sourceUrl(model);
+        const auto& last = state->last;
+        describeDownload(view, state->downloader.isRunning(), last.phase, last.bytesDone,
+                         last.bytesTotal, last.errorMessage);
+        return view;
+    };
+    source.download = [state](const juce::String&) {
+        state->last = {};
+        state->last.phase = StemModelDownloader::Phase::Downloading;
+        state->downloader.start(
+            [weak = std::weak_ptr(state)](const StemModelDownloader::Progress& progress) {
+                if (const auto alive = weak.lock())
+                    alive->last = progress;
+            });
+        return juce::String();
+    };
+    source.cancel = [state] { state->downloader.cancel(); };
+    source.remove = [state, model] {
+        state->last = {};
+        return StemModelDownloader::remove(model) ? juce::String()
+                                                  : juce::String("its files could not be deleted");
+    };
+    return source;
+}
+
+bool isOnItsWay(const ModelView& view) {
+    return view.state == "downloading" || view.state == "verifying";
+}
+
+ModelChange modelChange(ModelChange::Status status, const juce::String& message = {}) {
+    return {status, message};
+}
+
+}  // namespace
+
+SettingsApiLive::SettingsApiLive() {
+    modelSources_.push_back(mediaModel("sample-tagger", MediaModelDownloader::Bundle::SampleTagger));
+    modelSources_.push_back(mediaModel("beat-tracker", MediaModelDownloader::Bundle::BeatTracker));
+    modelSources_.push_back(stemModel("stems-htdemucs", StemModel::Htdemucs));
+    modelSources_.push_back(stemModel("stems-spleeter", StemModel::Spleeter2s));
+}
+
+void SettingsApiLive::addModelSource(ModelSource source) {
+    removeModelSource(source.id);
+    modelSources_.push_back(std::move(source));
+}
+
+void SettingsApiLive::removeModelSource(const juce::String& id) {
+    std::erase_if(modelSources_, [&id](const ModelSource& source) { return source.id == id; });
+}
+
+const SettingsApiLive::ModelSource* SettingsApiLive::modelSource(const juce::String& id) const {
+    const auto found = std::ranges::find(modelSources_, id, &ModelSource::id);
+    return found != modelSources_.end() ? &*found : nullptr;
+}
+
+std::vector<ModelView> SettingsApiLive::models() {
+    std::vector<ModelView> views;
+    for (const auto& source : modelSources_) {
+        auto view = source.view();
+        view.id = source.id;
+        views.push_back(std::move(view));
+    }
+    return views;
+}
+
+ModelChange SettingsApiLive::downloadModel(const juce::String& id, const juce::String& folder) {
+    const auto* source = modelSource(id);
+    if (source == nullptr)
+        return modelChange(ModelChange::Status::NotFound, "there is no model " + id);
+    const auto view = source->view();
+    if (isOnItsWay(view) || (view.installed && !view.resumable))
+        return modelChange(ModelChange::Status::Unchanged);
+    if (folder.isNotEmpty()) {
+        if (!view.takesFolder)
+            return modelChange(ModelChange::Status::Invalid,
+                               view.name + " is kept in a folder of its own");
+        if (!juce::File::isAbsolutePath(folder) || !juce::File(folder).isDirectory())
+            return modelChange(ModelChange::Status::Invalid, "there is no folder " + folder);
+    }
+    if (const auto problem = source->download(folder); problem.isNotEmpty())
+        return modelChange(ModelChange::Status::Failed, problem);
+    return modelChange(ModelChange::Status::Done);
+}
+
+ModelChange SettingsApiLive::cancelModelDownload(const juce::String& id) {
+    const auto* source = modelSource(id);
+    if (source == nullptr)
+        return modelChange(ModelChange::Status::NotFound, "there is no model " + id);
+    if (!isOnItsWay(source->view()))
+        return modelChange(ModelChange::Status::Unchanged);
+    source->cancel();
+    return modelChange(ModelChange::Status::Done);
+}
+
+ModelChange SettingsApiLive::removeModel(const juce::String& id) {
+    const auto* source = modelSource(id);
+    if (source == nullptr)
+        return modelChange(ModelChange::Status::NotFound, "there is no model " + id);
+    const auto view = source->view();
+    if (isOnItsWay(view))
+        return modelChange(ModelChange::Status::Busy,
+                           view.name + " is downloading; cancel that first");
+    if (!view.installed && !view.resumable)
+        return modelChange(ModelChange::Status::Unchanged);
+    if (!view.removable)
+        return modelChange(ModelChange::Status::Invalid,
+                           view.name + " is a file of the user's own; MAGDA does not delete it");
+    if (const auto problem = source->remove(); problem.isNotEmpty())
+        return modelChange(ModelChange::Status::Failed, problem);
+    return modelChange(ModelChange::Status::Done);
 }
 
 }  // namespace magda

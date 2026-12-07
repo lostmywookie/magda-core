@@ -204,7 +204,7 @@ TEST_CASE("ai.getSettings says which model answers and never a key", "[remote][c
     REQUIRE(settings.ok);
     REQUIRE(matchesSchema(settings, "ai.getSettings"));
     REQUIRE(settings.result["preset"].toString() == "local_embedded");
-    REQUIRE(count(settings, "presets") == 2);
+    REQUIRE(count(settings, "presets") == 3);
     REQUIRE(count(settings, "providers") == 2);
     REQUIRE(count(settings, "agents") == 2);
     REQUIRE_FALSE(static_cast<bool>(settings.result["providers"][1]["hasKey"]));
@@ -320,6 +320,93 @@ TEST_CASE("ai.setEmbeddedModelLoaded starts a load and lets a model go", "[remot
             ErrorCode::ValidationFailed);
 }
 
+TEST_CASE("a Hybrid preset names the cloud preset it is made from", "[remote][chat]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+
+    const auto read = run(service, "ai.getSettings", emptyInput());
+    REQUIRE(read.ok);
+    REQUIRE(matchesSchema(read, "ai.getSettings"));
+    REQUIRE_FALSE(static_cast<bool>(read.result["presets"][0]["hybrid"]));
+    REQUIRE(static_cast<bool>(read.result["presets"][2]["hybrid"]));
+    REQUIRE(read.result["cloudPreset"].toString().isEmpty());
+
+    const auto changed =
+        run(service, "ai.updateSettings",
+            object({{"preset", "hybrid_speed"}, {"cloudPreset", "cloud_anthropic"}}));
+    REQUIRE(changed.ok);
+    REQUIRE(matchesSchema(changed, "ai.updateSettings"));
+    REQUIRE(changed.result["preset"].toString() == "hybrid_speed");
+    REQUIRE(changed.result["cloudPreset"].toString() == "cloud_anthropic");
+    REQUIRE(api.chat_.patches.back().cloudPreset == "cloud_anthropic");
+}
+
+TEST_CASE("ai.testProvider and ai.probeLocalServer start a question and say how it went",
+          "[remote][chat]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+
+    const auto idle = run(service, "ai.getSettings", emptyInput());
+    REQUIRE(idle.result["providers"][1]["test"]["state"].toString() == "idle");
+    REQUIRE(idle.result["localServer"]["probe"]["state"].toString() == "idle");
+    REQUIRE(idle.result["localServer"]["models"].getArray()->isEmpty());
+
+    // The stored key, or one that is being tried before it is stored.
+    const auto testing = run(service, "ai.testProvider", object({{"provider", "anthropic"}}));
+    REQUIRE(testing.ok);
+    REQUIRE(matchesSchema(testing, "ai.testProvider"));
+    REQUIRE(testing.result["providers"][1]["test"]["state"].toString() == "running");
+    REQUIRE(testing.result["providers"][0]["test"]["state"].toString() == "idle");
+    REQUIRE(run(service, "ai.testProvider",
+                object({{"provider", "openai_chat"}, {"key", " sk-try "}}))
+                .ok);
+    REQUIRE(api.chat_.tested.size() == 2);
+    REQUIRE_FALSE(api.chat_.tested[0].second.has_value());
+    REQUIRE(api.chat_.tested[1].second == "sk-try");
+    // The answer never carries a key back.
+    REQUIRE_FALSE(juce::JSON::toString(testing.result).contains("sk-"));
+
+    REQUIRE(run(service, "ai.testProvider", object({{"provider", "nobody"}})).error.code ==
+            ErrorCode::NotFound);
+    REQUIRE(run(service, "ai.testProvider", emptyInput()).error.code ==
+            ErrorCode::ValidationFailed);
+
+    api.chat_.settings->providers[1].test = {"ok", "answered in 0.8 s"};
+    const auto done = run(service, "ai.getSettings", emptyInput());
+    REQUIRE(done.result["providers"][1]["test"]["state"].toString() == "ok");
+    REQUIRE(done.result["providers"][1]["test"]["message"].toString() == "answered in 0.8 s");
+
+    const auto asking = run(service, "ai.probeLocalServer", emptyInput());
+    REQUIRE(asking.ok);
+    REQUIRE(matchesSchema(asking, "ai.probeLocalServer"));
+    REQUIRE(asking.result["localServer"]["probe"]["state"].toString() == "running");
+    REQUIRE(run(service, "ai.probeLocalServer", object({{"url", "http://localhost:1234/v1"}})).ok);
+    REQUIRE(api.chat_.probed.size() == 2);
+    REQUIRE_FALSE(api.chat_.probed[0].has_value());
+    REQUIRE(api.chat_.probed[1] == "http://localhost:1234/v1");
+
+    api.chat_.settings->localServerProbe = {"ok", "2 models"};
+    api.chat_.settings->localServerModels = {"qwen3:8b", "llama3.3"};
+    const auto answered = run(service, "ai.getSettings", emptyInput());
+    REQUIRE(matchesSchema(answered, "ai.getSettings"));
+    REQUIRE(answered.result["localServer"]["models"][1].toString() == "llama3.3");
+
+    // What is wrong with the request is passed on.
+    api.chat_.probeProblem = "the provider anthropic has no key to test";
+    const auto refused = run(service, "ai.testProvider", object({{"provider", "anthropic"}}));
+    REQUIRE(refused.error.code == ErrorCode::ValidationFailed);
+    REQUIRE(refused.error.message.contains("no key"));
+    REQUIRE(run(service, "ai.probeLocalServer", emptyInput()).error.code ==
+            ErrorCode::ValidationFailed);
+
+    api.chat_.settings.reset();
+    REQUIRE(run(service, "ai.testProvider", object({{"provider", "anthropic"}})).error.code ==
+            ErrorCode::Conflict);
+    REQUIRE(run(service, "ai.probeLocalServer", emptyInput()).error.code == ErrorCode::Conflict);
+}
+
 TEST_CASE("talking to the console needs edit, its settings need settings", "[remote][chat]") {
     const MessageThreadRelaxation relaxation;
     MockMagdaApi api;
@@ -345,7 +432,13 @@ TEST_CASE("talking to the console needs edit, its settings need settings", "[rem
             ErrorCode::PermissionDenied);
     REQUIRE(run(service, "ai.setEmbeddedModelLoaded", object({{"loaded", true}}), editor)
                 .error.code == ErrorCode::PermissionDenied);
+    REQUIRE(run(service, "ai.testProvider", object({{"provider", "anthropic"}}), editor)
+                .error.code == ErrorCode::PermissionDenied);
+    REQUIRE(run(service, "ai.probeLocalServer", emptyInput(), editor).error.code ==
+            ErrorCode::PermissionDenied);
     REQUIRE(api.chat_.patches.empty());
+    REQUIRE(api.chat_.tested.empty());
+    REQUIRE(api.chat_.probed.empty());
 
     RequestContext settings;
     settings.scopes = ScopeSet{Scope::Read, Scope::Settings};

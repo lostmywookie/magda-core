@@ -5146,6 +5146,75 @@ OperationRegistry::OperationRegistry() {
         pluginScanSchema);
 
     // -----------------------------------------------------------------------
+    // The models MAGDA fetches when asked: Settings > AI > Local models.
+    //
+    // None ships with the application and some are gigabytes. A download is not a
+    // job of the request that started it: it goes on when the client leaves, and
+    // models.list says how far it is.
+    // -----------------------------------------------------------------------
+    const auto modelsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "models":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "purpose":{"type":"string",
+                               "enum":["assistant","media","stems","commands","speech"]},
+                    "sizeBytes":{"type":"number","minimum":0},
+                    "installed":{"type":"boolean"},
+                    "state":{"type":"string",
+                             "enum":["idle","downloading","verifying","paused","failed"]},
+                    "bytesDone":{"type":"number","minimum":0},
+                    "bytesTotal":{"type":"number","minimum":0},
+                    "location":{"type":"string"},
+                    "source":{"type":"string"},
+                    "error":{"type":"string"},
+                    "resumable":{"type":"boolean"},
+                    "removable":{"type":"boolean"},
+                    "takesFolder":{"type":"boolean"}
+                },
+                "required":["id","name","purpose","sizeBytes","installed","state","bytesDone",
+                            "bytesTotal","location","source","error","resumable","removable",
+                            "takesFolder"],
+                "additionalProperties":false
+            }}
+        },
+        "required":["models"],
+        "additionalProperties":false
+    })json");
+    const auto modelIdInput = operationInputSchema(R"json({
+        "type":"object",
+        "properties":{"id":{"type":"string","minLength":1,"maxLength":64}},
+        "required":["id"],"additionalProperties":false
+    })json");
+    add("models.list",
+        "List the models MAGDA fetches when asked (the assistant's, the media library's, stem "
+        "separation's, the command model, speech): the size of each, whether it is installed, "
+        "where it is kept, where it comes from, and how far a download is",
+        OperationAccess::Read, &handlers::modelsList, emptyObjectSchema(), modelsSchema);
+    add("models.download",
+        "Start a model's download, or go on with the part a stopped one left (resumable); it "
+        "runs on after the answer and models.list follows it. folder says where the file is "
+        "kept, for a model that takes one (takesFolder)",
+        OperationAccess::Control, &handlers::modelsDownload, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":64},
+                "folder":{"type":"string","maxLength":2048}
+            },
+            "required":["id"],"additionalProperties":false
+        })json"),
+        modelsSchema);
+    add("models.cancel", "Stop a model's download", OperationAccess::Control,
+        &handlers::modelsCancel, modelIdInput, modelsSchema);
+    add("models.remove",
+        "Delete a model's files, or the part a stopped download left (removable); refused "
+        "while it downloads",
+        OperationAccess::Control, &handlers::modelsRemove, modelIdInput, modelsSchema);
+
+    // -----------------------------------------------------------------------
     // The media library: the files MAGDA has indexed, what it knows about each,
     // and reading a folder in.
     //
@@ -5516,10 +5585,15 @@ OperationRegistry::OperationRegistry() {
         "type":"object",
         "properties":{
             "preset":{"type":"string"},
+            "cloudPreset":{"type":"string"},
             "presets":{"type":"array","items":{
                 "type":"object",
-                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
-                "required":["id","name"],
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "hybrid":{"type":"boolean"}
+                },
+                "required":["id","name","hybrid"],
                 "additionalProperties":false
             }},
             "providers":{"type":"array","items":{
@@ -5528,9 +5602,18 @@ OperationRegistry::OperationRegistry() {
                     "id":{"type":"string"},
                     "name":{"type":"string"},
                     "hasKey":{"type":"boolean"},
-                    "models":{"type":"array","items":{"type":"string"}}
+                    "models":{"type":"array","items":{"type":"string"}},
+                    "test":{
+                        "type":"object",
+                        "properties":{
+                            "state":{"type":"string","enum":["idle","running","ok","failed"]},
+                            "message":{"type":"string"}
+                        },
+                        "required":["state","message"],
+                        "additionalProperties":false
+                    }
                 },
-                "required":["id","name","hasKey","models"],
+                "required":["id","name","hasKey","models","test"],
                 "additionalProperties":false
             }},
             "agentProviders":{"type":"array","items":{"type":"string"}},
@@ -5549,9 +5632,19 @@ OperationRegistry::OperationRegistry() {
                 "properties":{
                     "url":{"type":"string"},
                     "model":{"type":"string"},
-                    "hasKey":{"type":"boolean"}
+                    "hasKey":{"type":"boolean"},
+                    "probe":{
+                        "type":"object",
+                        "properties":{
+                            "state":{"type":"string","enum":["idle","running","ok","failed"]},
+                            "message":{"type":"string"}
+                        },
+                        "required":["state","message"],
+                        "additionalProperties":false
+                    },
+                    "models":{"type":"array","items":{"type":"string"}}
                 },
-                "required":["url","model","hasKey"],
+                "required":["url","model","hasKey","probe","models"],
                 "additionalProperties":false
             },
             "embeddedModel":{
@@ -5567,23 +5660,27 @@ OperationRegistry::OperationRegistry() {
             },
             "toolLoop":{"type":"boolean"}
         },
-        "required":["preset","presets","providers","agentProviders","agents","localServer",
-                    "embeddedModel","toolLoop"],
+        "required":["preset","cloudPreset","presets","providers","agentProviders","agents",
+                    "localServer","embeddedModel","toolLoop"],
         "additionalProperties":false
     })json");
     add("ai.getSettings",
         "Read which model answers the AI console: the preset, each agent's provider and model, "
         "which providers have an API key stored (never the keys), the local server and the "
-        "embedded model",
+        "embedded model, how the last test of each provider's key went, and what the local "
+        "server said it has",
         OperationAccess::Read, &handlers::aiGetSettings, emptyObjectSchema(), aiSettingsSchema);
     add("ai.updateSettings",
         "Choose a preset or set agents one by one (which makes the preset \"advanced\"), store "
         "or forget API keys (an empty key forgets), set the local server, the embedded model's "
-        "file or the tool loop; a field left out keeps its value",
+        "file or the tool loop; a field left out keeps its value. A preset marked hybrid takes "
+        "its cloud agents from cloudPreset, one of the cloud presets, and puts commands on the "
+        "embedded model unless it is the one for speed",
         OperationAccess::Control, &handlers::aiUpdateSettings, operationInputSchema(R"json({
             "type":"object",
             "properties":{
                 "preset":{"type":"string","minLength":1,"maxLength":64},
+                "cloudPreset":{"type":"string","minLength":1,"maxLength":64},
                 "agents":{"type":"array","minItems":1,"maxItems":16,"items":{
                     "type":"object",
                     "properties":{
@@ -5625,6 +5722,33 @@ OperationRegistry::OperationRegistry() {
             "type":"object",
             "properties":{"loaded":{"type":"boolean"}},
             "required":["loaded"],
+            "additionalProperties":false
+        })json"),
+        aiSettingsSchema);
+    add("ai.testProvider",
+        "Put one short question to a cloud provider, with the key given or else the stored "
+        "one; the request goes out after the answer, and ai.getSettings says how it went "
+        "under the provider's test",
+        OperationAccess::Control, &handlers::aiTestProvider, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "provider":{"type":"string","minLength":1,"maxLength":32},
+                "key":{"type":"string","maxLength":4096}
+            },
+            "required":["provider"],
+            "additionalProperties":false
+        })json"),
+        aiSettingsSchema);
+    add("ai.probeLocalServer",
+        "Ask the local server which models it has, at the address and with the key given or "
+        "else the stored ones; the request goes out after the answer, and ai.getSettings says "
+        "how it went (localServer.probe) and lists the models (localServer.models)",
+        OperationAccess::Control, &handlers::aiProbeLocalServer, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "url":{"type":"string","maxLength":2048},
+                "key":{"type":"string","maxLength":4096}
+            },
             "additionalProperties":false
         })json"),
         aiSettingsSchema);
@@ -6841,6 +6965,9 @@ OperationRegistry::OperationRegistry() {
         {"pluginScan.start", Scope::Settings},
         {"pluginScan.cancel", Scope::Settings},
         {"pluginScan.setOptions", Scope::Settings},
+        {"models.download", Scope::Settings},
+        {"models.cancel", Scope::Settings},
+        {"models.remove", Scope::Settings},
         {"clients.setScopes", Scope::Permissions},
         {"clients.forget", Scope::Permissions},
         {"clients.disconnect", Scope::Permissions},
@@ -6862,6 +6989,8 @@ OperationRegistry::OperationRegistry() {
         {"chat.clear", Scope::Edit},
         {"ai.updateSettings", Scope::Settings},
         {"ai.setEmbeddedModelLoaded", Scope::Settings},
+        {"ai.testProvider", Scope::Settings},
+        {"ai.probeLocalServer", Scope::Settings},
 
         // A controller and what its profile binds are the computer's; a learned
         // binding is saved with the project.

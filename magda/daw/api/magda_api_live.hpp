@@ -94,6 +94,14 @@ class MagdaApiLive : public MagdaApi {
         chat_.setHooks(std::move(hooks));
     }
 
+    /** The models of the libraries above this one: the application adds and takes them. */
+    void addModelSource(SettingsApiLive::ModelSource source) {
+        settings_.addModelSource(std::move(source));
+    }
+    void removeModelSource(const juce::String& id) {
+        settings_.removeModelSource(id);
+    }
+
     /** Wire the controller scripts: the application owns the script engine. */
     void setControllerScriptHooks(ControllersApiLive::ScriptHooks hooks) {
         controllers_.setScriptHooks(std::move(hooks));

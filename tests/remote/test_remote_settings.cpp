@@ -481,6 +481,83 @@ TEST_CASE("pluginScan.setOptions changes only what it is given", "[remote][setti
     REQUIRE(cleared.revision == INITIAL_REVISION);
 }
 
+TEST_CASE("models are listed, fetched, stopped and removed", "[remote][settings]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    auto& settings = api.settings_;
+
+    const auto none = run(service, "models.list", emptyInput());
+    REQUIRE(none.ok);
+    REQUIRE(matchesSchema(none, "models.list"));
+    REQUIRE(none.result["models"].getArray()->isEmpty());
+
+    ModelView tagger;
+    tagger.id = "sample-tagger";
+    tagger.name = "Sample tagger";
+    tagger.purpose = "media";
+    tagger.sizeBytes = 622000000;
+    tagger.location = "C:/Data/MediaDB/models";
+    tagger.source = "https://huggingface.co/ConceptualMachines/magda-sample-tagger";
+    ModelView assistant;
+    assistant.id = "llm";
+    assistant.name = "MAGDA model";
+    assistant.purpose = "assistant";
+    assistant.sizeBytes = 4683073568;
+    assistant.state = "paused";
+    assistant.bytesDone = 1200000000;
+    assistant.bytesTotal = 4683073568;
+    assistant.resumable = true;
+    assistant.removable = true;
+    assistant.takesFolder = true;
+    settings.modelList = {tagger, assistant};
+
+    const auto listed = run(service, "models.list", emptyInput());
+    REQUIRE(listed.ok);
+    REQUIRE(matchesSchema(listed, "models.list"));
+    const auto& first = listed.result["models"][0];
+    REQUIRE(first["id"].toString() == "sample-tagger");
+    REQUIRE(first["purpose"].toString() == "media");
+    REQUIRE(static_cast<juce::int64>(first["sizeBytes"]) == 622000000);
+    REQUIRE_FALSE(static_cast<bool>(first["installed"]));
+    REQUIRE(first["state"].toString() == "idle");
+    // More than four gigabytes come through whole.
+    const auto& second = listed.result["models"][1];
+    REQUIRE(static_cast<juce::int64>(second["sizeBytes"]) == 4683073568);
+    REQUIRE(static_cast<juce::int64>(second["bytesDone"]) == 1200000000);
+    REQUIRE(second["state"].toString() == "paused");
+    REQUIRE(static_cast<bool>(second["takesFolder"]));
+
+    const auto started = run(service, "models.download", object({{"id", "sample-tagger"}}));
+    REQUIRE(started.ok);
+    REQUIRE(matchesSchema(started, "models.download"));
+    REQUIRE(started.result["models"][0]["state"].toString() == "downloading");
+    REQUIRE(run(service, "models.download", object({{"id", "llm"}, {"folder", " D:/Models "}})).ok);
+    const auto stopped = run(service, "models.cancel", object({{"id", "sample-tagger"}}));
+    REQUIRE(stopped.ok);
+    REQUIRE(stopped.result["models"][0]["state"].toString() == "idle");
+    REQUIRE(run(service, "models.remove", object({{"id", "llm"}})).ok);
+    REQUIRE(settings.modelCalls ==
+            juce::StringArray{"download sample-tagger", "download llm into D:/Models",
+                              "cancel sample-tagger", "remove llm"});
+
+    REQUIRE(run(service, "models.download", object({{"id", "nothing"}})).error.code ==
+            ErrorCode::NotFound);
+    REQUIRE(run(service, "models.download", emptyInput()).error.code ==
+            ErrorCode::ValidationFailed);
+
+    // What did not happen is said in the client's terms.
+    const auto answers = [&](ModelChange::Status status) {
+        settings.modelAnswer = ModelChange{status, "why"};
+        return run(service, "models.remove", object({{"id", "llm"}}));
+    };
+    REQUIRE(answers(ModelChange::Status::Busy).error.code == ErrorCode::Conflict);
+    REQUIRE(answers(ModelChange::Status::Busy).error.message == "why");
+    REQUIRE(answers(ModelChange::Status::Invalid).error.code == ErrorCode::ValidationFailed);
+    REQUIRE(answers(ModelChange::Status::Failed).error.code == ErrorCode::InternalError);
+    REQUIRE(answers(ModelChange::Status::Unchanged).ok);
+}
+
 TEST_CASE("The machine's settings need the settings scope, and edit does not carry it",
           "[remote][settings][permissions]") {
     const MessageThreadRelaxation relaxation;
@@ -504,6 +581,9 @@ TEST_CASE("The machine's settings need the settings scope, and edit does not car
         {"pluginScan.start", object({{"mode", "new"}})},
         {"pluginScan.cancel", emptyInput()},
         {"pluginScan.setOptions", object({{"scanOnStartup", true}})},
+        {"models.download", object({{"id", "llm"}})},
+        {"models.cancel", object({{"id", "llm"}})},
+        {"models.remove", object({{"id", "llm"}})},
     };
 
     RequestContext editor;
@@ -521,7 +601,9 @@ TEST_CASE("The machine's settings need the settings scope, and edit does not car
     // Reading them is what being admitted at all means.
     RequestContext reader;
     reader.scopes = ScopeSet{Scope::Read};
-    for (const auto* operation : {"audioDevice.get", "midiPorts.get", "pluginScan.get"})
+    REQUIRE(api.settings_.modelCalls.isEmpty());
+    for (const auto* operation :
+         {"audioDevice.get", "midiPorts.get", "pluginScan.get", "models.list"})
         REQUIRE(run(service, operation, emptyInput(), reader).ok);
 
     RequestContext settings;

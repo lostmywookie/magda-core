@@ -51,6 +51,10 @@ class ModelDownloadManager {
     ModelDownloadManager& operator=(const ModelDownloadManager&) = delete;
 
     [[nodiscard]] static juce::String fileName();
+    /// What the finished file takes on disk.
+    [[nodiscard]] static juce::int64 sizeBytes();
+    /// The page the model comes from, for a front end to show.
+    [[nodiscard]] static juce::String sourcePage();
 
     /// Any thread.
     [[nodiscard]] Status status() const;

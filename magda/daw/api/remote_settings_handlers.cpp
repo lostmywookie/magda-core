@@ -501,4 +501,77 @@ HandlerResult pluginScanSetOptions(MagdaApi& api, const juce::var& input, const 
     return HandlerResult::ok(pluginScanJson(settingsApi.pluginScan()));
 }
 
+// ===========================================================================
+// Models fetched on request
+// ===========================================================================
+
+namespace {
+
+juce::var modelsJson(SettingsApi& settingsApi) {
+    std::vector<juce::var> models;
+    for (const auto& model : settingsApi.models()) {
+        auto* item = new juce::DynamicObject();
+        item->setProperty("id", model.id);
+        item->setProperty("name", model.name);
+        item->setProperty("purpose", model.purpose);
+        // Whole numbers of bytes, past what an integer of the schema holds.
+        item->setProperty("sizeBytes", static_cast<double>(model.sizeBytes));
+        item->setProperty("installed", model.installed);
+        item->setProperty("state", model.state);
+        item->setProperty("bytesDone", static_cast<double>(model.bytesDone));
+        item->setProperty("bytesTotal", static_cast<double>(model.bytesTotal));
+        item->setProperty("location", model.location);
+        item->setProperty("source", model.source);
+        item->setProperty("error", model.error);
+        item->setProperty("resumable", model.resumable);
+        item->setProperty("removable", model.removable);
+        item->setProperty("takesFolder", model.takesFolder);
+        models.emplace_back(item);
+    }
+    auto* object = new juce::DynamicObject();
+    object->setProperty("models", toJsonArray(models));
+    return juce::var(object);
+}
+
+/// The answer to a request about a model: the list, or why nothing changed.
+HandlerResult modelAnswer(SettingsApi& settingsApi, const ModelChange& change) {
+    switch (change.status) {
+        case ModelChange::Status::NotFound:
+            return HandlerResult::fail(ErrorCode::NotFound, change.message);
+        case ModelChange::Status::Busy:
+            return HandlerResult::fail(ErrorCode::Conflict, change.message);
+        case ModelChange::Status::Invalid:
+            return HandlerResult::fail(ErrorCode::ValidationFailed, change.message);
+        case ModelChange::Status::Failed:
+            return HandlerResult::fail(ErrorCode::InternalError, change.message);
+        case ModelChange::Status::Unchanged:
+            return HandlerResult::unchanged(modelsJson(settingsApi));
+        case ModelChange::Status::Done:
+            break;
+    }
+    return HandlerResult::ok(modelsJson(settingsApi));
+}
+
+}  // namespace
+
+HandlerResult modelsList(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return HandlerResult::ok(modelsJson(api.settings()));
+}
+
+HandlerResult modelsDownload(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& settingsApi = api.settings();
+    return modelAnswer(settingsApi, settingsApi.downloadModel(input["id"].toString(),
+                                                              input["folder"].toString().trim()));
+}
+
+HandlerResult modelsCancel(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& settingsApi = api.settings();
+    return modelAnswer(settingsApi, settingsApi.cancelModelDownload(input["id"].toString()));
+}
+
+HandlerResult modelsRemove(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& settingsApi = api.settings();
+    return modelAnswer(settingsApi, settingsApi.removeModel(input["id"].toString()));
+}
+
 }  // namespace magda::remote::handlers

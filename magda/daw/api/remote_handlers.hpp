@@ -275,6 +275,10 @@ HandlerResult pluginScanGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanStart(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanCancel(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanSetOptions(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult modelsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult modelsDownload(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult modelsCancel(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult modelsRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult mediaGetLibrary(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult mediaSearch(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult mediaSearchRanked(MagdaApi&, const juce::var&, const RequestContext&);
@@ -298,6 +302,8 @@ HandlerResult chatClear(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult aiGetSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult aiUpdateSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult aiSetEmbeddedModelLoaded(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult aiTestProvider(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult aiProbeLocalServer(MagdaApi&, const juce::var&, const RequestContext&);
 
 // Hardware controllers, what their controls are bound to, and MIDI learn
 HandlerResult controllersList(MagdaApi&, const juce::var&, const RequestContext&);

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Conceptual Machines
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -68,15 +69,24 @@ juce::var stringsJson(const std::vector<std::string>& values) {
 }
 
 /// Never a key: only whether one is stored.
+juce::var probeJson(const AiProbe& probe) {
+    auto* object = new juce::DynamicObject();
+    object->setProperty("state", text(probe.state));
+    object->setProperty("message", text(probe.message));
+    return juce::var(object);
+}
+
 juce::var aiSettingsJson(const AiSettings& settings) {
     auto* object = new juce::DynamicObject();
     object->setProperty("preset", text(settings.preset));
+    object->setProperty("cloudPreset", text(settings.cloudPreset));
 
     std::vector<juce::var> presets;
     for (const auto& preset : settings.presets) {
         auto* item = new juce::DynamicObject();
         item->setProperty("id", text(preset.id));
         item->setProperty("name", text(preset.name));
+        item->setProperty("hybrid", preset.hybrid);
         presets.emplace_back(item);
     }
     object->setProperty("presets", toJsonArray(presets));
@@ -88,6 +98,7 @@ juce::var aiSettingsJson(const AiSettings& settings) {
         item->setProperty("name", text(provider.name));
         item->setProperty("hasKey", provider.hasKey);
         item->setProperty("models", stringsJson(provider.models));
+        item->setProperty("test", probeJson(provider.test));
         providers.emplace_back(item);
     }
     object->setProperty("providers", toJsonArray(providers));
@@ -107,6 +118,8 @@ juce::var aiSettingsJson(const AiSettings& settings) {
     server->setProperty("url", text(settings.localServerUrl));
     server->setProperty("model", text(settings.localServerModel));
     server->setProperty("hasKey", settings.localServerHasKey);
+    server->setProperty("probe", probeJson(settings.localServerProbe));
+    server->setProperty("models", stringsJson(settings.localServerModels));
     object->setProperty("localServer", juce::var(server));
 
     auto* embedded = new juce::DynamicObject();
@@ -207,6 +220,7 @@ HandlerResult aiUpdateSettings(MagdaApi& api, const juce::var& input, const Requ
 
     AiSettingsPatch patch;
     patch.preset = optionalText(input, "preset");
+    patch.cloudPreset = optionalText(input, "cloudPreset");
     if (const auto* agents = input["agents"].getArray())
         for (const auto& agent : *agents)
             patch.agents.push_back({agent["role"].toString().toStdString(),
@@ -246,6 +260,35 @@ HandlerResult aiSetEmbeddedModelLoaded(MagdaApi& api, const juce::var& input,
         return HandlerResult::unchanged(aiSettingsJson(*before));
     if (const auto problem = chat.setEmbeddedModelLoaded(loaded); !problem.empty())
         return HandlerResult::fail(ErrorCode::Conflict, text(problem));
+    const auto after = chat.aiSettings();
+    return after ? HandlerResult::ok(aiSettingsJson(*after)) : noAiSettings();
+}
+
+HandlerResult aiTestProvider(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& chat = api.chat();
+    const auto before = chat.aiSettings();
+    if (!before)
+        return noAiSettings();
+    const auto provider = input["provider"].toString().toStdString();
+    if (std::ranges::none_of(before->providers,
+                             [&provider](const AiProvider& known) { return known.id == provider; }))
+        return HandlerResult::fail(ErrorCode::NotFound,
+                                   "there is no provider " + text(provider) + " to keep a key for");
+    if (const auto problem = chat.testAiProvider(provider, optionalText(input, "key"));
+        !problem.empty())
+        return HandlerResult::fail(ErrorCode::ValidationFailed, text(problem));
+    const auto after = chat.aiSettings();
+    return after ? HandlerResult::ok(aiSettingsJson(*after)) : noAiSettings();
+}
+
+HandlerResult aiProbeLocalServer(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    auto& chat = api.chat();
+    if (!chat.aiSettings())
+        return noAiSettings();
+    if (const auto problem =
+            chat.probeLocalServer(optionalText(input, "url"), optionalText(input, "key"));
+        !problem.empty())
+        return HandlerResult::fail(ErrorCode::ValidationFailed, text(problem));
     const auto after = chat.aiSettings();
     return after ? HandlerResult::ok(aiSettingsJson(*after)) : noAiSettings();
 }

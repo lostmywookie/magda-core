@@ -100,9 +100,49 @@ struct PluginScanOptions {
 };
 
 /**
+ * @brief A model MAGDA fetches when asked: a row of Settings > AI > Local models.
+ *
+ * None ships with the application. A download outlives the request that started it, and
+ * the one who asks again reads here how far it is.
+ */
+struct ModelView {
+    juce::String id;  // "llm", "sample-tagger", "speech", ...
+    juce::String name;
+    /// What it is for: "assistant", "media", "stems", "commands" or "speech".
+    juce::String purpose;
+    /// What it takes on disk.
+    juce::int64 sizeBytes = 0;
+    bool installed = false;
+    /// "idle", "downloading", "verifying", "paused" or "failed".
+    juce::String state = "idle";
+    juce::int64 bytesDone = 0;
+    juce::int64 bytesTotal = 0;
+    /// The folder or the file it is kept in.
+    juce::String location;
+    /// The page it comes from.
+    juce::String source;
+    /// Why the last download failed.
+    juce::String error;
+    /// A part of it is on disk, and a download goes on from there.
+    bool resumable = false;
+    /// There is something to remove: installed files, or the part a download left.
+    bool removable = false;
+    /// A download may be told the folder to keep the file in.
+    bool takesFolder = false;
+};
+
+/** @brief What a request about a model came to. */
+struct ModelChange {
+    enum class Status { Done, Unchanged, NotFound, Busy, Invalid, Failed };
+    Status status = Status::NotFound;
+    juce::String message;
+};
+
+/**
  * @brief What the Settings window decides about this machine rather than about a project.
  *
- * The audio interface, the MIDI ports and the plug-in scan. None of it is project state:
+ * The audio interface, the MIDI ports, the plug-in scan and the models that are fetched
+ * on request. None of it is project state:
  * nothing here is undoable and nothing here moves the project revision.
  */
 class SettingsApi {
@@ -153,6 +193,22 @@ class SettingsApi {
     virtual bool startPluginScan(bool newOnly) = 0;
     virtual void cancelPluginScan() = 0;
     virtual void setPluginScanOptions(const PluginScanOptions& options) = 0;
+
+    // ===== Models fetched on request =====
+
+    virtual std::vector<ModelView> models() = 0;
+
+    /**
+     * @brief Start a model's download, or go on with the part that is there.
+     *
+     * @p folder is where the file is kept, for a model that takes one; empty for the
+     * folder it has. Unchanged when it is installed or already on its way.
+     */
+    virtual ModelChange downloadModel(const juce::String& id, const juce::String& folder) = 0;
+    /** @brief Stop a download. What it leaves is kept when the model can go on from it. */
+    virtual ModelChange cancelModelDownload(const juce::String& id) = 0;
+    /** @brief Delete a model's files, or the part a download left. Busy while it downloads. */
+    virtual ModelChange removeModel(const juce::String& id) = 0;
 };
 
 }  // namespace magda

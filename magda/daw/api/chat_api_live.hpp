@@ -27,6 +27,11 @@ class ChatApiLive : public ChatApi {
         std::function<AiSettings()> aiSettings;
         std::function<std::string(const AiSettingsPatch&)> updateAiSettings;
         std::function<std::string(bool)> setEmbeddedModelLoaded;
+        std::function<std::string(const std::string&, const std::optional<std::string>&)>
+            testAiProvider;
+        std::function<std::string(const std::optional<std::string>&,
+                                  const std::optional<std::string>&)>
+            probeLocalServer;
 
         bool complete() const {
             return chat && commands && send && cancel && clear;
@@ -67,6 +72,16 @@ class ChatApiLive : public ChatApi {
     std::string setEmbeddedModelLoaded(bool loaded) override {
         return hooks_.setEmbeddedModelLoaded ? hooks_.setEmbeddedModelLoaded(loaded)
                                              : std::string("the AI settings are not available");
+    }
+    std::string testAiProvider(const std::string& provider,
+                               const std::optional<std::string>& key) override {
+        return hooks_.testAiProvider ? hooks_.testAiProvider(provider, key)
+                                     : std::string("the AI settings are not available");
+    }
+    std::string probeLocalServer(const std::optional<std::string>& url,
+                                 const std::optional<std::string>& key) override {
+        return hooks_.probeLocalServer ? hooks_.probeLocalServer(url, key)
+                                       : std::string("the AI settings are not available");
     }
 
   private:

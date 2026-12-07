@@ -2173,7 +2173,49 @@ class MockSettingsApi : public SettingsApi {
         }
     }
 
+    /// The models as a test set them up; a download stays on its way until it is cancelled.
+    std::vector<ModelView> modelList;
+    /// What download, cancel and remove answer instead of doing anything, when set.
+    std::optional<ModelChange> modelAnswer;
+    juce::StringArray modelCalls;
+
+    std::vector<ModelView> models() override {
+        return modelList;
+    }
+    ModelChange downloadModel(const juce::String& id, const juce::String& folder) override {
+        modelCalls.add("download " + id + (folder.isEmpty() ? juce::String() : " into " + folder));
+        return changeModel(id, [](ModelView& model) {
+            model.state = "downloading";
+            model.bytesTotal = model.sizeBytes;
+        });
+    }
+    ModelChange cancelModelDownload(const juce::String& id) override {
+        modelCalls.add("cancel " + id);
+        return changeModel(id, [](ModelView& model) {
+            model.state = "idle";
+            model.bytesDone = 0;
+            model.bytesTotal = 0;
+        });
+    }
+    ModelChange removeModel(const juce::String& id) override {
+        modelCalls.add("remove " + id);
+        return changeModel(id, [](ModelView& model) {
+            model.installed = false;
+            model.removable = false;
+        });
+    }
+
   private:
+    template <typename Change> ModelChange changeModel(const juce::String& id, Change change) {
+        if (modelAnswer)
+            return *modelAnswer;
+        const auto found = std::ranges::find(modelList, id, &ModelView::id);
+        if (found == modelList.end())
+            return {ModelChange::Status::NotFound, "there is no model " + id};
+        change(*found);
+        return {ModelChange::Status::Done, {}};
+    }
+
     juce::StringArray channelNames(const juce::String& backend, const juce::String& interfaceName,
                                    bool inputs) const {
         juce::StringArray names;
@@ -2508,7 +2550,8 @@ class MockChatApi : public ChatApi {
         AiSettings result;
         result.preset = "local_embedded";
         result.presets = {{"local_embedded", "Local (Embedded)"},
-                          {"cloud_anthropic", "Cloud (Anthropic)"}};
+                          {"cloud_anthropic", "Cloud (Anthropic)"},
+                          {"hybrid_speed", "Hybrid - Optimize for Speed", true}};
         result.providers = {{"openai_chat", "OpenAI", false, {"gpt-5"}},
                             {"anthropic", "Anthropic", false, {"claude-opus-5"}}};
         result.agentProviders = {"openai_chat", "anthropic", "llama_local"};
@@ -2565,6 +2608,8 @@ class MockChatApi : public ChatApi {
         patches.push_back(patch);
         if (patch.preset)
             settings->preset = *patch.preset;
+        if (patch.cloudPreset)
+            settings->cloudPreset = *patch.cloudPreset;
         if (!patch.agents.empty()) {
             settings->preset = "advanced";
             settings->agents = patch.agents;
@@ -2590,6 +2635,31 @@ class MockChatApi : public ChatApi {
             return loadProblem;
         settings->embeddedModelLoading = loaded;
         settings->embeddedModelLoaded = false;
+        return {};
+    }
+
+    /// What a test or a probe answers instead of starting, when set.
+    std::string probeProblem;
+    /// The key a test was given (nothing for the stored one), and the address a probe asked.
+    std::vector<std::pair<std::string, std::optional<std::string>>> tested;
+    std::vector<std::optional<std::string>> probed;
+
+    std::string testAiProvider(const std::string& provider,
+                               const std::optional<std::string>& key) override {
+        if (!probeProblem.empty())
+            return probeProblem;
+        tested.emplace_back(provider, key);
+        for (auto& known : settings->providers)
+            if (known.id == provider)
+                known.test = {"running", ""};
+        return {};
+    }
+    std::string probeLocalServer(const std::optional<std::string>& url,
+                                 const std::optional<std::string>&) override {
+        if (!probeProblem.empty())
+            return probeProblem;
+        probed.push_back(url);
+        settings->localServerProbe = {"running", ""};
         return {};
     }
 };

@@ -180,6 +180,14 @@ juce::String ModelDownloadManager::fileName() {
     return kFileName;
 }
 
+juce::int64 ModelDownloadManager::sizeBytes() {
+    return kSize;
+}
+
+juce::String ModelDownloadManager::sourcePage() {
+    return juce::String("https://huggingface.co/") + kRepo;
+}
+
 ModelDownloadManager::Status ModelDownloadManager::status() const {
     std::lock_guard lock(lock_);
     auto status = status_;

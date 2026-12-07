@@ -57,6 +57,14 @@ struct ChatCommand {
     std::string usage;
 };
 
+/** How a question put to a provider or to the local server went. */
+struct AiProbe {
+    /// "idle" before the first one, then "running", "ok" or "failed".
+    std::string state = "idle";
+    /// What came back: how long the answer took, or what went wrong.
+    std::string message;
+};
+
 /** A cloud provider the agents can call with an API key. */
 struct AiProvider {
     std::string id;  // "openai_chat", "anthropic", ...
@@ -65,11 +73,15 @@ struct AiProvider {
     bool hasKey = false;
     /// Model ids worth offering; the field stays free text.
     std::vector<std::string> models;
+    /// The last test of its key.
+    AiProbe test;
 };
 
 struct AiPreset {
     std::string id;
     std::string name;
+    /// Its cloud agents come from a cloud preset, which a change names (cloudPreset).
+    bool hybrid = false;
 };
 
 /** Which provider and model one kind of work goes to. */
@@ -100,6 +112,12 @@ struct AiSettings {
     std::string embeddedModelError;
 
     bool toolLoop = false;
+
+    /// The cloud preset whose provider the music agent is on; empty when it is on none.
+    std::string cloudPreset;
+    /// The last question to the local server, and the models it said it has.
+    AiProbe localServerProbe;
+    std::vector<std::string> localServerModels;
 };
 
 /** A change of the AI settings; what is left out keeps its value. */
@@ -114,6 +132,8 @@ struct AiSettingsPatch {
     std::optional<std::string> localServerKey;
     std::optional<std::string> embeddedModelPath;
     std::optional<bool> toolLoop;
+    /// With a Hybrid preset: the cloud preset its cloud agents are taken from.
+    std::optional<std::string> cloudPreset;
 };
 
 class ChatApi {
@@ -126,6 +146,24 @@ class ChatApi {
     virtual std::string updateAiSettings(const AiSettingsPatch& patch) = 0;
     /** Load the embedded model into memory, or let it go. @return empty, or why not. */
     virtual std::string setEmbeddedModelLoaded(bool loaded) = 0;
+    /**
+     * Put one short question to a cloud provider, with @p key or else the stored one. It
+     * runs on a thread of its own; the settings say how it went.
+     * @return empty when it was started, else why not.
+     */
+    virtual std::string testAiProvider(const std::string& /*provider*/,
+                                       const std::optional<std::string>& /*key*/) {
+        return "the AI settings are not available";
+    }
+    /**
+     * Ask the local server which models it has, at @p url with @p key or else the stored
+     * ones. It runs on a thread of its own; the settings say how it went.
+     * @return empty when it was started, else why not.
+     */
+    virtual std::string probeLocalServer(const std::optional<std::string>& /*url*/,
+                                         const std::optional<std::string>& /*key*/) {
+        return "the AI settings are not available";
+    }
 
     virtual ChatView chat() = 0;
     virtual std::vector<ChatCommand> commands() = 0;

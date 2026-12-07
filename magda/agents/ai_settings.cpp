@@ -4,10 +4,13 @@
 #include "ai_settings.hpp"
 
 #include <juce_core/juce_core.h>
+#include <juce_llm/juce_llm.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -66,9 +69,114 @@ bool isCloudProvider(const std::string& id) {
            std::ranges::any_of(cloudProviders(), [&](const auto& p) { return id == p.id; });
 }
 
-/// The Hybrid presets are built by the settings page from its own choices, not from the tables.
-bool isOfferedPreset(const LLMPreset& preset) {
-    return !preset.id.starts_with("hybrid_");
+/// A Hybrid preset is built as the settings page builds it, from a cloud preset: its own
+/// table is not what is applied.
+bool isHybridPreset(const LLMPreset& preset) {
+    return preset.id.starts_with("hybrid_");
+}
+
+bool isCloudPreset(const LLMPreset& preset) {
+    return preset.id.starts_with("cloud_");
+}
+
+/// OpenAI's two ways in are one provider to the user.
+std::string providerFamily(const std::string& id) {
+    return id == provider::OPENAI_RESPONSES ? std::string(provider::OPENAI_CHAT) : id;
+}
+
+/// The cloud preset whose provider the music agent is on; empty when it is on none.
+std::string cloudPresetOf(const Config& config) {
+    const auto music = providerFamily(config.getAgentLLMConfig(role::MUSIC).provider);
+    for (const auto& preset : getBuiltInPresets()) {
+        if (!isCloudPreset(preset))
+            continue;
+        const auto agent = preset.agents.find(role::MUSIC);
+        if (agent != preset.agents.end() && providerFamily(agent->second.provider) == music)
+            return preset.id;
+    }
+    return {};
+}
+
+/// The small model a provider's key is tried with, as Settings > AI > Providers tries it.
+const char* testModelOf(const std::string& providerId) {
+    if (providerId == provider::OPENAI_CHAT)
+        return model::GPT_4_1_MINI;
+    if (providerId == provider::ANTHROPIC)
+        return model::CLAUDE_HAIKU;
+    if (providerId == provider::GEMINI)
+        return model::GEMINI_FLASH;
+    if (providerId == provider::DEEPSEEK)
+        return model::DEEPSEEK_CHAT;
+    if (providerId == provider::OPENROUTER)
+        return model::LLAMA_70B;
+    return nullptr;
+}
+
+AiProbe requestProvider(const Config::AgentLLMConfig& llm) {
+    const auto client = llm::LLMClientFactory::create(toLLMProviderConfig(llm));
+    llm::Request request;
+    request.systemPrompt = "Reply OK.";
+    request.userMessage = "ping";
+    request.temperature = 0.0f;
+    const auto response = client->sendRequest(request);
+    if (response.success)
+        return {"ok", ("answered in " + juce::String(response.wallSeconds, 1) + " s").toStdString()};
+    return {"failed", juce::String(response.error).substring(0, 300).toStdString()};
+}
+
+LocalServerModels requestLocalServer(const std::string& rawUrl, const std::string& key) {
+    LocalServerModels result;
+    const auto base = juce::String(normalizeOpenAIBaseUrl(rawUrl));
+    if (base.isEmpty()) {
+        result.error = "the local server has no address";
+        return result;
+    }
+
+    int statusCode = 0;
+    const juce::String headers =
+        key.empty() ? juce::String() : "Authorization: Bearer " + juce::String(key);
+    const auto options = juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                             .withConnectionTimeoutMs(5000)
+                             .withStatusCode(&statusCode)
+                             .withExtraHeaders(headers);
+    const auto stream = juce::URL(base + "/models").createInputStream(options);
+    if (stream == nullptr) {
+        result.error = "the server did not answer at " + base.toStdString();
+        return result;
+    }
+    if (statusCode < 200 || statusCode >= 300) {
+        result.error = "the server answered HTTP " + std::to_string(statusCode);
+        return result;
+    }
+
+    const auto parsed = juce::JSON::parse(stream->readEntireStreamAsString());
+    if (const auto* listed = parsed["data"].getArray())
+        for (const auto& item : *listed)
+            if (const auto id = item["id"].toString(); id.isNotEmpty())
+                result.models.push_back(id.toStdString());
+    result.ok = true;
+    return result;
+}
+
+/// What the questions put to providers and to the local server came to. Never destroyed:
+/// a request may still be on its way when the application ends.
+struct Probes {
+    std::mutex mutex;
+    std::condition_variable idle;
+    int running = 0;
+    std::map<std::string, AiProbe> providers;
+    /// Which question an answer belongs to: only the last one asked is kept.
+    std::map<std::string, int> providerAsked;
+    AiProbe localServer;
+    int localServerAsked = 0;
+    std::vector<std::string> localServerModels;
+    AiProviderRequest providerRequest;
+    LocalServerRequest localServerRequest;
+};
+
+Probes& probes() {
+    static auto* const all = new Probes();
+    return *all;
 }
 
 bool isKnownRole(const std::string& name) {
@@ -94,13 +202,24 @@ AiSettings readAiSettings(const Config& config) {
     AiSettings settings;
     settings.preset = config.getAIPreset();
     for (const auto& preset : getBuiltInPresets())
-        if (isOfferedPreset(preset))
-            settings.presets.push_back({preset.id, preset.displayName});
+        settings.presets.push_back({preset.id, preset.displayName, isHybridPreset(preset)});
+    settings.cloudPreset = cloudPresetOf(config);
 
     for (const auto& provider : cloudProviders())
         settings.providers.push_back({provider.id, provider.name,
                                       !config.getAICredential(provider.id).empty(),
-                                      provider.models});
+                                      provider.models,
+                                      {}});
+    {
+        auto& asked = probes();
+        const std::lock_guard lock(asked.mutex);
+        for (auto& provider : settings.providers)
+            if (const auto test = asked.providers.find(provider.id);
+                test != asked.providers.end())
+                provider.test = test->second;
+        settings.localServerProbe = asked.localServer;
+        settings.localServerModels = asked.localServerModels;
+    }
 
     settings.agentProviders = {provider::OPENAI_CHAT, provider::OPENAI_RESPONSES,
                                provider::ANTHROPIC,   provider::GEMINI,
@@ -134,12 +253,23 @@ AiSettings readAiSettings(const Config& config) {
 std::string applyAiSettings(Config& config, const AiSettingsPatch& patch) {
     // ---- check everything first ----
     const LLMPreset* preset = nullptr;
+    const LLMPreset* cloud = nullptr;
     if (patch.preset) {
         preset = findPreset(*patch.preset);
-        if (preset == nullptr || !isOfferedPreset(*preset))
+        if (preset == nullptr)
             return "unknown preset: " + *patch.preset;
         if (!patch.agents.empty())
             return "a preset sets every agent: send preset or agents, not both";
+    }
+    if (preset != nullptr && isHybridPreset(*preset)) {
+        const auto id = patch.cloudPreset.value_or(cloudPresetOf(config));
+        if (id.empty())
+            return "a Hybrid preset needs cloudPreset: the cloud preset its agents come from";
+        cloud = findPreset(id);
+        if (cloud == nullptr || !isCloudPreset(*cloud))
+            return "unknown cloud preset: " + id;
+    } else if (patch.cloudPreset) {
+        return "cloudPreset goes with a Hybrid preset only";
     }
 
     std::map<std::string, Config::AgentLLMConfig> agents;
@@ -195,10 +325,28 @@ std::string applyAiSettings(Config& config, const AiSettingsPatch& patch) {
     // ---- then change ----
     if (preset != nullptr) {
         std::map<std::string, Config::AgentLLMConfig> all;
-        for (const auto& [role, llm] : preset->agents) {
-            auto copy = llm;
-            copy.apiKey.clear();  // keys come from the providers' credentials
-            all[role] = copy;
+        // Keys come from the providers' credentials.
+        const auto take = [&all](const LLMPreset& from, const char* role) {
+            if (const auto agent = from.agents.find(role); agent != from.agents.end()) {
+                all[role] = agent->second;
+                all[role].apiKey.clear();
+            }
+        };
+        if (cloud != nullptr) {
+            // As Settings > AI builds a Hybrid setup: the music and controller agents on
+            // the cloud; commands there too for speed, on the embedded model otherwise.
+            take(*cloud, role::MUSIC);
+            take(*cloud, role::CONTROLLER);
+            if (preset->id == preset::HYBRID_SPEED) {
+                take(*cloud, role::COMMAND);
+            } else {
+                Config::AgentLLMConfig embedded;
+                embedded.provider = provider::LLAMA_LOCAL;
+                all[role::COMMAND] = embedded;
+            }
+        } else {
+            for (const auto& agent : preset->agents)
+                take(*preset, agent.first.c_str());
         }
         // A role the table leaves out takes the music agent's tier.
         if (const auto music = all.find(role::MUSIC); music != all.end())
@@ -279,6 +427,104 @@ std::string setEmbeddedModelLoaded(const Config& config, bool loaded) {
         loadRequested() = false;
     }).detach();
     return {};
+}
+
+std::string testAiProvider(const Config& config, const std::string& providerId,
+                           const std::optional<std::string>& key) {
+    const char* testModel = testModelOf(providerId);
+    if (testModel == nullptr)
+        return providerId == provider::OPENAI_RESPONSES
+                   ? std::string("OpenAI has one key, tested as ") + provider::OPENAI_CHAT
+                   : "no key is kept for the provider " + providerId;
+
+    Config::AgentLLMConfig llm;
+    llm.provider = providerId;
+    llm.model = testModel;
+    llm.apiKey = key && !key->empty() ? *key : config.getAICredential(providerId);
+    if (llm.apiKey.empty())
+        return "the provider " + providerId + " has no key to test";
+
+    auto& asked = probes();
+    AiProviderRequest request;
+    int question = 0;
+    {
+        const std::lock_guard lock(asked.mutex);
+        if (asked.providers[providerId].state == "running")
+            return {};
+        asked.providers[providerId] = {"running", {}};
+        question = ++asked.providerAsked[providerId];
+        request = asked.providerRequest ? asked.providerRequest : AiProviderRequest(requestProvider);
+        ++asked.running;
+    }
+    std::thread([&asked, request, llm, providerId, question] {
+        auto answer = request(llm);
+        const std::lock_guard lock(asked.mutex);
+        if (asked.providerAsked[providerId] == question)
+            asked.providers[providerId] = std::move(answer);
+        --asked.running;
+        asked.idle.notify_all();
+    }).detach();
+    return {};
+}
+
+std::string probeLocalServer(const Config& config, const std::optional<std::string>& url,
+                             const std::optional<std::string>& key) {
+    auto address = url && !url->empty() ? *url : config.getLocalServerUrl();
+    if (address.empty())
+        address = DEFAULT_LOCAL_SERVER_URL;
+    if (!address.starts_with("http://") && !address.starts_with("https://"))
+        return "the local server's address must start with http:// or https://";
+    const auto token = key ? *key : config.getLocalServerApiKey();
+
+    auto& asked = probes();
+    LocalServerRequest request;
+    int question = 0;
+    {
+        const std::lock_guard lock(asked.mutex);
+        asked.localServer = {"running", {}};
+        question = ++asked.localServerAsked;
+        request =
+            asked.localServerRequest ? asked.localServerRequest : LocalServerRequest(requestLocalServer);
+        ++asked.running;
+    }
+    std::thread([&asked, request, address, token, question] {
+        auto answer = request(address, token);
+        const std::lock_guard lock(asked.mutex);
+        // Another address may have been asked meanwhile: its answer is the one to keep.
+        if (asked.localServerAsked == question) {
+            const auto count = answer.models.size();
+            asked.localServer = answer.ok ? AiProbe{"ok", std::to_string(count) +
+                                                              (count == 1 ? " model" : " models")}
+                                          : AiProbe{"failed", answer.error};
+            asked.localServerModels = answer.ok ? std::move(answer.models)
+                                                : std::vector<std::string>{};
+        }
+        --asked.running;
+        asked.idle.notify_all();
+    }).detach();
+    return {};
+}
+
+void setAiProviderRequest(AiProviderRequest request) {
+    auto& asked = probes();
+    const std::lock_guard lock(asked.mutex);
+    asked.providerRequest = std::move(request);
+    asked.providers.clear();
+}
+
+void setLocalServerRequest(LocalServerRequest request) {
+    auto& asked = probes();
+    const std::lock_guard lock(asked.mutex);
+    asked.localServerRequest = std::move(request);
+    asked.localServer = {};
+    asked.localServerModels.clear();
+}
+
+bool waitForAiProbes(int timeoutMs) {
+    auto& asked = probes();
+    std::unique_lock lock(asked.mutex);
+    return asked.idle.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                               [&asked] { return asked.running == 0; });
 }
 
 }  // namespace magda

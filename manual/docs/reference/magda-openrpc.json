@@ -58923,6 +58923,568 @@
       "x-transport-scoped": false
     },
     {
+      "name": "models.list",
+      "summary": "List the models MAGDA fetches when asked (the assistant's, the media library's, stem separation's, the command model, speech): the size of each, whether it is installed, where it is kept, where it comes from, and how far a download is",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "assistant",
+                      "media",
+                      "stems",
+                      "commands",
+                      "speech"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "installed": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "downloading",
+                      "verifying",
+                      "paused",
+                      "failed"
+                    ]
+                  },
+                  "bytesDone": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "bytesTotal": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "resumable": {
+                    "type": "boolean"
+                  },
+                  "removable": {
+                    "type": "boolean"
+                  },
+                  "takesFolder": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "purpose",
+                  "sizeBytes",
+                  "installed",
+                  "state",
+                  "bytesDone",
+                  "bytesTotal",
+                  "location",
+                  "source",
+                  "error",
+                  "resumable",
+                  "removable",
+                  "takesFolder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "models.download",
+      "summary": "Start a model's download, or go on with the part a stopped one left (resumable); it runs on after the answer and models.list follows it. folder says where the file is kept, for a model that takes one (takesFolder)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "assistant",
+                      "media",
+                      "stems",
+                      "commands",
+                      "speech"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "installed": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "downloading",
+                      "verifying",
+                      "paused",
+                      "failed"
+                    ]
+                  },
+                  "bytesDone": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "bytesTotal": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "resumable": {
+                    "type": "boolean"
+                  },
+                  "removable": {
+                    "type": "boolean"
+                  },
+                  "takesFolder": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "purpose",
+                  "sizeBytes",
+                  "installed",
+                  "state",
+                  "bytesDone",
+                  "bytesTotal",
+                  "location",
+                  "source",
+                  "error",
+                  "resumable",
+                  "removable",
+                  "takesFolder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "models.cancel",
+      "summary": "Stop a model's download",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "assistant",
+                      "media",
+                      "stems",
+                      "commands",
+                      "speech"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "installed": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "downloading",
+                      "verifying",
+                      "paused",
+                      "failed"
+                    ]
+                  },
+                  "bytesDone": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "bytesTotal": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "resumable": {
+                    "type": "boolean"
+                  },
+                  "removable": {
+                    "type": "boolean"
+                  },
+                  "takesFolder": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "purpose",
+                  "sizeBytes",
+                  "installed",
+                  "state",
+                  "bytesDone",
+                  "bytesTotal",
+                  "location",
+                  "source",
+                  "error",
+                  "resumable",
+                  "removable",
+                  "takesFolder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "models.remove",
+      "summary": "Delete a model's files, or the part a stopped download left (removable); refused while it downloads",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "assistant",
+                      "media",
+                      "stems",
+                      "commands",
+                      "speech"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "installed": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "downloading",
+                      "verifying",
+                      "paused",
+                      "failed"
+                    ]
+                  },
+                  "bytesDone": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "bytesTotal": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "resumable": {
+                    "type": "boolean"
+                  },
+                  "removable": {
+                    "type": "boolean"
+                  },
+                  "takesFolder": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "purpose",
+                  "sizeBytes",
+                  "installed",
+                  "state",
+                  "bytesDone",
+                  "bytesTotal",
+                  "location",
+                  "source",
+                  "error",
+                  "resumable",
+                  "removable",
+                  "takesFolder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
       "name": "media.getLibrary",
       "summary": "Get the media library's size, whether its models are installed, the folder being read in and how far that is, and how the last read ended",
       "paramStructure": "by-name",
@@ -61580,7 +62142,7 @@
     },
     {
       "name": "ai.getSettings",
-      "summary": "Read which model answers the AI console: the preset, each agent's provider and model, which providers have an API key stored (never the keys), the local server and the embedded model",
+      "summary": "Read which model answers the AI console: the preset, each agent's provider and model, which providers have an API key stored (never the keys), the local server and the embedded model, how the last test of each provider's key went, and what the local server said it has",
       "paramStructure": "by-name",
       "params": [],
       "result": {
@@ -61589,6 +62151,9 @@
           "type": "object",
           "properties": {
             "preset": {
+              "type": "string"
+            },
+            "cloudPreset": {
               "type": "string"
             },
             "presets": {
@@ -61601,11 +62166,15 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "hybrid": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "id",
-                  "name"
+                  "name",
+                  "hybrid"
                 ],
                 "additionalProperties": false
               }
@@ -61629,13 +62198,36 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "running",
+                          "ok",
+                          "failed"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "id",
                   "name",
                   "hasKey",
-                  "models"
+                  "models",
+                  "test"
                 ],
                 "additionalProperties": false
               }
@@ -61680,12 +62272,42 @@
                 },
                 "hasKey": {
                   "type": "boolean"
+                },
+                "probe": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
                 "url",
                 "model",
-                "hasKey"
+                "hasKey",
+                "probe",
+                "models"
               ],
               "additionalProperties": false
             },
@@ -61719,6 +62341,7 @@
           },
           "required": [
             "preset",
+            "cloudPreset",
             "presets",
             "providers",
             "agentProviders",
@@ -61762,11 +62385,20 @@
     },
     {
       "name": "ai.updateSettings",
-      "summary": "Choose a preset or set agents one by one (which makes the preset \"advanced\"), store or forget API keys (an empty key forgets), set the local server, the embedded model's file or the tool loop; a field left out keeps its value",
+      "summary": "Choose a preset or set agents one by one (which makes the preset \"advanced\"), store or forget API keys (an empty key forgets), set the local server, the embedded model's file or the tool loop; a field left out keeps its value. A preset marked hybrid takes its cloud agents from cloudPreset, one of the cloud presets, and puts commands on the embedded model unless it is the one for speed",
       "paramStructure": "by-name",
       "params": [
         {
           "name": "preset",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "cloudPreset",
           "required": false,
           "schema": {
             "type": "string",
@@ -61881,6 +62513,9 @@
             "preset": {
               "type": "string"
             },
+            "cloudPreset": {
+              "type": "string"
+            },
             "presets": {
               "type": "array",
               "items": {
@@ -61891,11 +62526,15 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "hybrid": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "id",
-                  "name"
+                  "name",
+                  "hybrid"
                 ],
                 "additionalProperties": false
               }
@@ -61919,13 +62558,36 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "running",
+                          "ok",
+                          "failed"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "id",
                   "name",
                   "hasKey",
-                  "models"
+                  "models",
+                  "test"
                 ],
                 "additionalProperties": false
               }
@@ -61970,12 +62632,42 @@
                 },
                 "hasKey": {
                   "type": "boolean"
+                },
+                "probe": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
                 "url",
                 "model",
-                "hasKey"
+                "hasKey",
+                "probe",
+                "models"
               ],
               "additionalProperties": false
             },
@@ -62009,6 +62701,7 @@
           },
           "required": [
             "preset",
+            "cloudPreset",
             "presets",
             "providers",
             "agentProviders",
@@ -62071,6 +62764,9 @@
             "preset": {
               "type": "string"
             },
+            "cloudPreset": {
+              "type": "string"
+            },
             "presets": {
               "type": "array",
               "items": {
@@ -62081,11 +62777,15 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "hybrid": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "id",
-                  "name"
+                  "name",
+                  "hybrid"
                 ],
                 "additionalProperties": false
               }
@@ -62109,13 +62809,36 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "running",
+                          "ok",
+                          "failed"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "id",
                   "name",
                   "hasKey",
-                  "models"
+                  "models",
+                  "test"
                 ],
                 "additionalProperties": false
               }
@@ -62160,12 +62883,42 @@
                 },
                 "hasKey": {
                   "type": "boolean"
+                },
+                "probe": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
                 "url",
                 "model",
-                "hasKey"
+                "hasKey",
+                "probe",
+                "models"
               ],
               "additionalProperties": false
             },
@@ -62199,6 +62952,528 @@
           },
           "required": [
             "preset",
+            "cloudPreset",
+            "presets",
+            "providers",
+            "agentProviders",
+            "agents",
+            "localServer",
+            "embeddedModel",
+            "toolLoop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "ai.testProvider",
+      "summary": "Put one short question to a cloud provider, with the key given or else the stored one; the request goes out after the answer, and ai.getSettings says how it went under the provider's test",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "provider",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        {
+          "name": "key",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string"
+            },
+            "cloudPreset": {
+              "type": "string"
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hybrid": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hybrid"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hasKey": {
+                    "type": "boolean"
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "running",
+                          "ok",
+                          "failed"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hasKey",
+                  "models",
+                  "test"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "agentProviders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "provider",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "localServer": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "hasKey": {
+                  "type": "boolean"
+                },
+                "probe": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "url",
+                "model",
+                "hasKey",
+                "probe",
+                "models"
+              ],
+              "additionalProperties": false
+            },
+            "embeddedModel": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "loading": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "loaded",
+                "loading",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "toolLoop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "preset",
+            "cloudPreset",
+            "presets",
+            "providers",
+            "agentProviders",
+            "agents",
+            "localServer",
+            "embeddedModel",
+            "toolLoop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "ai.probeLocalServer",
+      "summary": "Ask the local server which models it has, at the address and with the key given or else the stored ones; the request goes out after the answer, and ai.getSettings says how it went (localServer.probe) and lists the models (localServer.models)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "url",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "key",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string"
+            },
+            "cloudPreset": {
+              "type": "string"
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hybrid": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hybrid"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hasKey": {
+                    "type": "boolean"
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "running",
+                          "ok",
+                          "failed"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hasKey",
+                  "models",
+                  "test"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "agentProviders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "provider",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "localServer": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "hasKey": {
+                  "type": "boolean"
+                },
+                "probe": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "url",
+                "model",
+                "hasKey",
+                "probe",
+                "models"
+              ],
+              "additionalProperties": false
+            },
+            "embeddedModel": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "loading": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "loaded",
+                "loading",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "toolLoop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "preset",
+            "cloudPreset",
             "presets",
             "providers",
             "agentProviders",

@@ -16,7 +16,9 @@ class AIChatConsoleContent;
 /**
  * @brief The AI console and the AI settings, for a front end that is not MAGDA's window.
  *
- * Fills the API's chat hooks. The conversation is the panel's own console when a window
+ * Fills the API's chat hooks, and lists the models that the libraries above the engine
+ * download: the assistant's, the command model and the speech model. The conversation is
+ * the panel's own console when a window
  * has built one, so both show the same messages; otherwise a console kept off screen,
  * a component with no peer that is never painted. That is the whole of it in a
  * `--windowless` launch, where there is no panel to find.
