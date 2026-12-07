@@ -504,7 +504,18 @@ std::vector<RoutingEndpoint> TrackApiLive::getRoutingEndpoints() const {
                 return found != inputs.routeNames.end() ? found->second
                                                         : "In " + juce::String(channel + 1);
             };
+            // What the user called a channel or a pair of neighbours comes first (#2259).
+            const auto userName = [](const ChannelNames& user, int channel, bool pair) {
+                return juce::String::fromUTF8(user.nameOf(channel, pair).c_str());
+            };
+            const auto pairName = [&](const ChannelNames& user, int first, int second,
+                                      const juce::String& driver) {
+                const auto named = second == first + 1 ? userName(user, first, true) : juce::String();
+                return named.isNotEmpty() ? named : driver;
+            };
             const auto inputName = [&](int channel) {
+                if (const auto named = userName(inputs.userNames, channel, false); named.isNotEmpty())
+                    return named;
                 return channel < inputs.channelNames.size() ? inputs.channelNames[channel]
                                                             : "Input " + juce::String(channel + 1);
             };
@@ -516,7 +527,9 @@ std::vector<RoutingEndpoint> TrackApiLive::getRoutingEndpoints() const {
                     const auto right = activeInputs[index + 1];
                     add(RoutingMedia::Audio, RoutingDirection::Input, RoutingEndpointKind::Hardware,
                         "stereo:" + inputRoute(channel),
-                        inputName(channel) + " + " + inputName(right), 2);
+                        pairName(inputs.userNames, channel, right,
+                                 inputName(channel) + " + " + inputName(right)),
+                        2);
                     ++index;
                 }
             }
@@ -532,6 +545,9 @@ std::vector<RoutingEndpoint> TrackApiLive::getRoutingEndpoints() const {
                                                          : "Out " + juce::String(channel + 1);
             };
             const auto outputName = [&](int channel) {
+                if (const auto named = userName(outputs.userNames, channel, false);
+                    named.isNotEmpty())
+                    return named;
                 return channel < outputs.channelNames.size()
                            ? outputs.channelNames[channel]
                            : "Output " + juce::String(channel + 1);
@@ -544,7 +560,9 @@ std::vector<RoutingEndpoint> TrackApiLive::getRoutingEndpoints() const {
                     const auto second = activeOutputs[index + 1];
                     add(RoutingMedia::Audio, RoutingDirection::Output,
                         RoutingEndpointKind::Hardware, "stereo:" + route,
-                        outputName(first) + " + " + outputName(second), 2);
+                        pairName(outputs.userNames, first, second,
+                                 outputName(first) + " + " + outputName(second)),
+                        2);
                     index += 2;
                 } else {
                     add(RoutingMedia::Audio, RoutingDirection::Output,

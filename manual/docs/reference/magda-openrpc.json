@@ -57089,13 +57089,21 @@
                   },
                   "mono": {
                     "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "index",
                   "name",
                   "enabled",
-                  "mono"
+                  "mono",
+                  "userName",
+                  "pairName"
                 ],
                 "additionalProperties": false
               }
@@ -57118,13 +57126,21 @@
                   },
                   "mono": {
                     "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "index",
                   "name",
                   "enabled",
-                  "mono"
+                  "mono",
+                  "userName",
+                  "pairName"
                 ],
                 "additionalProperties": false
               }
@@ -57397,13 +57413,21 @@
                   },
                   "mono": {
                     "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "index",
                   "name",
                   "enabled",
-                  "mono"
+                  "mono",
+                  "userName",
+                  "pairName"
                 ],
                 "additionalProperties": false
               }
@@ -57426,13 +57450,21 @@
                   },
                   "mono": {
                     "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "index",
                   "name",
                   "enabled",
-                  "mono"
+                  "mono",
+                  "userName",
+                  "pairName"
                 ],
                 "additionalProperties": false
               }
@@ -57509,6 +57541,262 @@
           },
           "required": [
             "accepted"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "audioDevice.setChannelName",
+      "summary": "Name a channel of the chosen interface, or the pair of neighbours it starts, as the routing menus then call it; an empty name gives the driver's own back",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "direction",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output"
+            ],
+            "maxLength": 16384
+          }
+        },
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "pair",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "backends": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "backend": {
+              "type": "string"
+            },
+            "singleInterface": {
+              "type": "boolean"
+            },
+            "inputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "inputInterface": {
+              "type": "string"
+            },
+            "outputInterface": {
+              "type": "string"
+            },
+            "sampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "sampleRates": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "bufferSizes": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "openInterface": {
+              "type": "string"
+            },
+            "openSampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "openBufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "hasControlPanel": {
+              "type": "boolean"
+            },
+            "previewOutputChannel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "inputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono",
+                  "userName",
+                  "pairName"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  },
+                  "userName": {
+                    "type": "string"
+                  },
+                  "pairName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono",
+                  "userName",
+                  "pairName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "backends",
+            "backend",
+            "singleInterface",
+            "inputInterfaces",
+            "outputInterfaces",
+            "inputInterface",
+            "outputInterface",
+            "inputChannels",
+            "outputChannels",
+            "sampleRate",
+            "bufferSize",
+            "sampleRates",
+            "bufferSizes",
+            "open",
+            "openInterface",
+            "openSampleRate",
+            "openBufferSize",
+            "hasControlPanel",
+            "previewOutputChannel"
           ],
           "additionalProperties": false
         }

@@ -51,7 +51,7 @@ bool contains(const std::vector<int>& channels, int channel) {
 }
 
 juce::var channelsJson(const juce::StringArray& names, const std::vector<int>& enabled,
-                       const std::vector<int>& mono) {
+                       const std::vector<int>& mono, const ChannelNames& user) {
     juce::Array<juce::var> array;
     for (int index = 0; index < names.size(); ++index) {
         auto* channel = new juce::DynamicObject();
@@ -59,6 +59,8 @@ juce::var channelsJson(const juce::StringArray& names, const std::vector<int>& e
         channel->setProperty("name", names[index]);
         channel->setProperty("enabled", contains(enabled, index));
         channel->setProperty("mono", contains(mono, index));
+        channel->setProperty("userName", juce::String::fromUTF8(user.nameOf(index, false).c_str()));
+        channel->setProperty("pairName", juce::String::fromUTF8(user.nameOf(index, true).c_str()));
         array.add(channel);
     }
     return array;
@@ -75,11 +77,12 @@ juce::var audioDeviceJson(const AudioDeviceView& view) {
     object->setProperty("outputInterfaces", stringsJson(view.outputInterfaces));
     object->setProperty("inputInterface", juce::String(chosen.inputInterface));
     object->setProperty("outputInterface", juce::String(chosen.outputInterface));
-    object->setProperty("inputChannels", channelsJson(view.inputChannelNames, chosen.inputChannels,
-                                                      chosen.inputMonoChannels));
+    object->setProperty("inputChannels",
+                        channelsJson(view.inputChannelNames, chosen.inputChannels,
+                                     chosen.inputMonoChannels, view.inputUserNames));
     object->setProperty("outputChannels",
                         channelsJson(view.outputChannelNames, chosen.outputChannels,
-                                     chosen.outputMonoChannels));
+                                     chosen.outputMonoChannels, view.outputUserNames));
     object->setProperty("sampleRate", chosen.sampleRate);
     object->setProperty("bufferSize", chosen.bufferSize);
     object->setProperty("sampleRates", numbersJson(view.sampleRates));
@@ -350,6 +353,39 @@ HandlerResult audioDeviceOpenControlPanel(MagdaApi& api, const juce::var&, const
     auto* result = new juce::DynamicObject();
     result->setProperty("accepted", true);
     return HandlerResult::ok(result);
+}
+
+HandlerResult audioDeviceSetChannelName(MagdaApi& api, const juce::var& input,
+                                        const RequestContext&) {
+    auto& settingsApi = api.settings();
+    const auto before = settingsApi.audioDevice();
+    if (!before.available)
+        return noAudioEngine();
+
+    const bool inputs = input["direction"].toString() == "input";
+    const bool pair = readBool(input, "pair");
+    const int channel = static_cast<int>(input["channel"]);
+    const int count = (inputs ? before.inputChannelNames : before.outputChannelNames).size();
+    const juce::String interfaceName(inputs ? before.chosen.inputInterface
+                                            : before.chosen.outputInterface);
+    if (interfaceName.isEmpty())
+        return HandlerResult::fail(ErrorCode::Conflict,
+                                   inputs ? "no input interface is chosen"
+                                          : "no output interface is chosen");
+    if (channel + (pair ? 1 : 0) >= count)
+        return HandlerResult::fail(ErrorCode::ValidationFailed,
+                                   juce::String(pair ? "a pair that starts on channel "
+                                                     : "channel ") +
+                                       juce::String(channel) + " is not on an interface with " +
+                                       juce::String(count));
+
+    const auto name = input["name"].toString().trim();
+    const auto& user = inputs ? before.inputUserNames : before.outputUserNames;
+    if (juce::String::fromUTF8(user.nameOf(channel, pair).c_str()) == name)
+        return HandlerResult::unchanged(audioDeviceJson(before));
+    if (!settingsApi.setAudioChannelName(inputs, channel, pair, name))
+        return noAudioEngine();
+    return HandlerResult::ok(audioDeviceJson(settingsApi.audioDevice()));
 }
 
 // ===========================================================================

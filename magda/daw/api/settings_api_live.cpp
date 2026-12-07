@@ -7,6 +7,7 @@
 #include <juce_events/juce_events.h>
 
 #include <algorithm>
+#include <utility>
 
 #include "../audio/MidiBridge.hpp"
 #include "../audio/io/AudioIOControl.hpp"
@@ -40,6 +41,9 @@ AudioDeviceView SettingsApiLive::audioDevice() {
     view.outputInterfaces = io->interfaceNames(backend, false);
     view.inputChannelNames = io->channelNames(backend, view.chosen.inputInterface, true);
     view.outputChannelNames = io->channelNames(backend, view.chosen.outputInterface, false);
+    const auto& config = Config::getInstance();
+    view.inputUserNames = config.getChannelNames(view.chosen.inputInterface, true);
+    view.outputUserNames = config.getChannelNames(view.chosen.outputInterface, false);
 
     const auto status = io->status();
     view.open = status.deviceOpen;
@@ -83,6 +87,20 @@ void SettingsApiLive::setPreviewOutputChannel(int channel) {
     auto& config = Config::getInstance();
     config.setPreviewOutputChannel(channel);
     config.save();
+}
+
+bool SettingsApiLive::setAudioChannelName(bool inputs, int firstChannel, bool stereo,
+                                          const juce::String& name) {
+    auto* io = audio();
+    if (io == nullptr)
+        return false;
+    const auto chosen = io->chosen();
+    const juce::String interfaceName(inputs ? chosen.inputInterface : chosen.outputInterface);
+    if (interfaceName.isEmpty())
+        return false;
+    // Saves the config and tells the routing menus, as the rename in Audio Settings does.
+    io->setChannelName(interfaceName, inputs, firstChannel, stereo, name);
+    return true;
 }
 
 bool SettingsApiLive::openAudioControlPanel() {

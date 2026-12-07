@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "../core/ChannelNames.hpp"
 #include "../core/Config.hpp"
 #include "../engine/PluginExclusions.hpp"
 
@@ -29,6 +30,9 @@ struct AudioDeviceView {
     /// Every channel the chosen interfaces have, by the driver's own names.
     juce::StringArray inputChannelNames;
     juce::StringArray outputChannelNames;
+    /// What the user calls them (#2259): a channel on its own, a pair by its first channel.
+    ChannelNames inputUserNames;
+    ChannelNames outputUserNames;
 
     /// What the interface is doing right now; all empty when nothing is open.
     bool open = false;
@@ -118,6 +122,15 @@ class SettingsApi {
     virtual juce::String applyAudioDevice(const AudioIOSettings& settings) = 0;
 
     virtual void setPreviewOutputChannel(int channel) = 0;
+
+    /**
+     * @brief Name a channel of the chosen interface, or the pair it starts; empty clears.
+     *
+     * The name stays with that interface while another one is chosen. False when no
+     * interface is chosen that way.
+     */
+    virtual bool setAudioChannelName(bool inputs, int firstChannel, bool stereo,
+                                     const juce::String& name) = 0;
 
     /** @brief Show the driver's own settings window. False when it has none. */
     virtual bool openAudioControlPanel() = 0;

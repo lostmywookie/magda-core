@@ -4,8 +4,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <utility>
+#include <vector>
 
 #include "settings_api.hpp"
 
@@ -24,6 +27,8 @@ class SettingsApiLive : public SettingsApi {
                           bool inputs) override;
     juce::String applyAudioDevice(const AudioIOSettings& settings) override;
     void setPreviewOutputChannel(int channel) override;
+    bool setAudioChannelName(bool inputs, int firstChannel, bool stereo,
+                             const juce::String& name) override;
     bool openAudioControlPanel() override;
 
     MidiPortsView midiPorts() override;

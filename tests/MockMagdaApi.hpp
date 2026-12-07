@@ -22,6 +22,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -2075,6 +2076,14 @@ class MockSettingsApi : public SettingsApi {
     }
     void setPreviewOutputChannel(int channel) override {
         device.previewOutputChannel = channel;
+    }
+    bool setAudioChannelName(bool inputs, int firstChannel, bool stereo,
+                             const juce::String& name) override {
+        if ((inputs ? device.chosen.inputInterface : device.chosen.outputInterface).empty())
+            return false;
+        (inputs ? device.inputUserNames : device.outputUserNames)
+            .setName(firstChannel, stereo, name.toStdString());
+        return true;
     }
     bool openAudioControlPanel() override {
         if (!device.hasControlPanel)

@@ -4939,9 +4939,12 @@ OperationRegistry::OperationRegistry() {
                 "index":{"type":"integer","minimum":0},
                 "name":{"type":"string"},
                 "enabled":{"type":"boolean"},
-                "mono":{"type":"boolean"}
+                "mono":{"type":"boolean"},
+                "userName":{"type":"string"},
+                "pairName":{"type":"string"}
             },
-            "required":["index","name","enabled","mono"],"additionalProperties":false
+            "required":["index","name","enabled","mono","userName","pairName"],
+            "additionalProperties":false
         }
     })json");
     auto audioDeviceSchema = parseSchema(R"json({
@@ -5009,6 +5012,21 @@ OperationRegistry::OperationRegistry() {
         "Show the settings window of the open interface's driver, as ASIO drivers have",
         OperationAccess::Control, &handlers::audioDeviceOpenControlPanel, emptyObjectSchema(),
         okResult);
+    add("audioDevice.setChannelName",
+        "Name a channel of the chosen interface, or the pair of neighbours it starts, as the "
+        "routing menus then call it; an empty name gives the driver's own back",
+        OperationAccess::Control, &handlers::audioDeviceSetChannelName,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "direction":{"type":"string","enum":["input","output"]},
+                "channel":{"type":"integer","minimum":0,"maximum":511},
+                "pair":{"type":"boolean"},
+                "name":{"type":"string","maxLength":64}
+            },
+            "required":["direction","channel","name"],"additionalProperties":false
+        })json"),
+        audioDeviceSchema);
 
     const auto midiPortsSchema = parseSchema(R"json({
         "type":"object",
@@ -6513,6 +6531,7 @@ OperationRegistry::OperationRegistry() {
         // which MIDI inputs are listened to, and what the plug-in scan does.
         {"audioDevice.set", Scope::Settings},
         {"audioDevice.openControlPanel", Scope::Settings},
+        {"audioDevice.setChannelName", Scope::Settings},
         {"midiPorts.setInputEnabled", Scope::Settings},
         {"midiPorts.setDefaultOutput", Scope::Settings},
         {"pluginScan.start", Scope::Settings},

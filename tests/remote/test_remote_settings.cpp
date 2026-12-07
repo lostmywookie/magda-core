@@ -286,6 +286,66 @@ TEST_CASE("audioDevice.openControlPanel needs a driver that has one", "[remote][
     REQUIRE(api.settings_.controlPanelsOpened == 1);
 }
 
+TEST_CASE("audioDevice.setChannelName names a channel or a pair of the chosen interface",
+          "[remote][settings]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+
+    const auto noEngine = run(service, "audioDevice.setChannelName",
+                              object({{"direction", "input"}, {"channel", 0}, {"name", "Mic"}}));
+    REQUIRE_FALSE(noEngine.ok);
+    REQUIRE(noEngine.error.code == ErrorCode::Conflict);
+
+    giveAudio(api);
+    const auto mono = run(service, "audioDevice.setChannelName",
+                          object({{"direction", "input"}, {"channel", 1}, {"name", "  Vocal  "}}));
+    REQUIRE(mono.ok);
+    REQUIRE(matchesSchema(mono, "audioDevice.setChannelName"));
+    REQUIRE((*mono.result["inputChannels"].getArray())[1]["userName"].toString() == "Vocal");
+    REQUIRE((*mono.result["inputChannels"].getArray())[0]["userName"].toString().isEmpty());
+    // The machine's, not the project's: no revision.
+    REQUIRE(mono.revision == INITIAL_REVISION);
+
+    // A pair is named apart from its two channels.
+    const auto pair = run(service, "audioDevice.setChannelName",
+                          object({{"direction", "output"},
+                                  {"channel", 4},
+                                  {"pair", true},
+                                  {"name", "Headphones"}}));
+    REQUIRE(pair.ok);
+    const auto& outputs = *pair.result["outputChannels"].getArray();
+    REQUIRE(outputs[4]["pairName"].toString() == "Headphones");
+    REQUIRE(outputs[4]["userName"].toString().isEmpty());
+    REQUIRE(outputs[5]["pairName"].toString().isEmpty());
+
+    const auto same = run(service, "audioDevice.setChannelName",
+                          object({{"direction", "input"}, {"channel", 1}, {"name", "Vocal"}}));
+    REQUIRE(same.ok);
+    REQUIRE((*same.result["inputChannels"].getArray())[1]["userName"].toString() == "Vocal");
+
+    const auto cleared = run(service, "audioDevice.setChannelName",
+                             object({{"direction", "input"}, {"channel", 1}, {"name", ""}}));
+    REQUIRE(cleared.ok);
+    REQUIRE((*cleared.result["inputChannels"].getArray())[1]["userName"].toString().isEmpty());
+
+    // The microphone has two channels; the monitors' last pair starts on 4.
+    for (const auto& input :
+         {object({{"direction", "input"}, {"channel", 2}, {"name", "x"}}),
+          object({{"direction", "input"}, {"channel", 1}, {"pair", true}, {"name", "x"}}),
+          object({{"direction", "output"}, {"channel", 5}, {"pair", true}, {"name", "x"}})}) {
+        const auto refused = run(service, "audioDevice.setChannelName", input);
+        REQUIRE_FALSE(refused.ok);
+        REQUIRE(refused.error.code == ErrorCode::ValidationFailed);
+    }
+
+    api.settings_.device.chosen.inputInterface.clear();
+    const auto noInput = run(service, "audioDevice.setChannelName",
+                             object({{"direction", "input"}, {"channel", 0}, {"name", "x"}}));
+    REQUIRE_FALSE(noInput.ok);
+    REQUIRE(noInput.error.code == ErrorCode::Conflict);
+}
+
 TEST_CASE("midiPorts turn inputs on and off and choose the default output",
           "[remote][settings]") {
     const MessageThreadRelaxation relaxation;
@@ -437,6 +497,8 @@ TEST_CASE("The machine's settings need the settings scope, and edit does not car
     const std::vector<Case> cases = {
         {"audioDevice.set", object({{"bufferSize", 240}})},
         {"audioDevice.openControlPanel", emptyInput()},
+        {"audioDevice.setChannelName",
+         object({{"direction", "output"}, {"channel", 0}, {"name", "Mains"}})},
         {"midiPorts.setInputEnabled", object({{"id", "in-1"}, {"enabled", false}})},
         {"midiPorts.setDefaultOutput", object({{"id", ""}})},
         {"pluginScan.start", object({{"mode", "new"}})},

@@ -264,6 +264,7 @@ HandlerResult midiSendSysEx(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult audioDeviceGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult audioDeviceSet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult audioDeviceOpenControlPanel(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult audioDeviceSetChannelName(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiPortsGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiPortsSetInputEnabled(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiPortsSetDefaultOutput(MagdaApi&, const juce::var&, const RequestContext&);
