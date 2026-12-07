@@ -5876,6 +5876,108 @@ OperationRegistry::OperationRegistry() {
         &handlers::midiLearnCancel, emptyObjectSchema(), midiLearnSchema);
 
     // -----------------------------------------------------------------------
+    // The Clients page of the Connections settings: who connects and what each may do.
+    //
+    // A MAGDA with no window has no such page and asks nobody when a client is refused,
+    // so a client the user gave the `permissions` scope does both. None of it is project
+    // state. A client never changes what it may do itself.
+    // -----------------------------------------------------------------------
+    const auto scopeNameList = R"json({"type":"array","items":{"type":"string"}})json";
+    const auto clientsSchema = parseSchema(juce::String(R"json({
+        "type":"object",
+        "properties":{
+            "self":{"type":"string"},
+            "scopes":SCOPES,
+            "clients":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "name":{"type":"string"},
+                    "scopes":SCOPES,
+                    "declined":SCOPES,
+                    "connections":{"type":"array","items":{
+                        "type":"object",
+                        "properties":{
+                            "id":{"type":"string"},
+                            "transport":{"type":"string"},
+                            "connectedAtMs":{"type":"number"}
+                        },
+                        "required":["id","transport","connectedAtMs"],
+                        "additionalProperties":false
+                    }},
+                    "firstSeenMs":{"type":"number"},
+                    "lastSeenMs":{"type":"number"}
+                },
+                "required":["name","scopes","declined","connections","firstSeenMs","lastSeenMs"],
+                "additionalProperties":false
+            }},
+            "requests":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "client":{"type":"string"},
+                    "transports":{"type":"array","items":{"type":"string"}},
+                    "scopes":SCOPES
+                },
+                "required":["client","transports","scopes"],
+                "additionalProperties":false
+            }},
+            "disconnected":{"type":"integer"}
+        },
+        "required":["self","scopes","clients","requests"],
+        "additionalProperties":false
+    })json")
+                                               .replace("SCOPES", scopeNameList)
+                                               .toRawUTF8());
+    add("clients.list",
+        "List the clients MAGDA remembers or has connected: what each may do (scopes), what "
+        "the user declined for it, its open connections, and the requests that were refused "
+        "and wait for an answer; self is the caller's own name and scopes every scope there is",
+        OperationAccess::Read, &handlers::clientsList, emptyObjectSchema(), clientsSchema);
+    add("clients.setScopes",
+        "Say exactly what another client may do from its next request on; read is always "
+        "kept, and a name MAGDA has not seen yet is remembered with these scopes",
+        OperationAccess::Control, &handlers::clientsSetScopes, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "client":{"type":"string","minLength":1,"maxLength":64},
+                "scopes":{"type":"array","maxItems":16,"items":{"type":"string",
+                    "enum":["read","edit","transport","session","hardware-midi","settings",
+                            "permissions"]}}
+            },
+            "required":["client","scopes"],"additionalProperties":false
+        })json"),
+        clientsSchema);
+    add("clients.forget",
+        "Forget what another client was granted and declined: it is read-only again at its "
+        "next request, and stays connected",
+        OperationAccess::Control, &handlers::clientsForget, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"client":{"type":"string","minLength":1,"maxLength":64}},
+            "required":["client"],"additionalProperties":false
+        })json"),
+        clientsSchema);
+    add("clients.disconnect",
+        "Close every connection another client holds; disconnected says how many. It may "
+        "connect again",
+        OperationAccess::Control, &handlers::clientsDisconnect, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"client":{"type":"string","minLength":1,"maxLength":64}},
+            "required":["client"],"additionalProperties":false
+        })json"),
+        clientsSchema);
+    add("clients.resolveRequest",
+        "Answer a refused client that waits in requests: allow grants what it was refused "
+        "and remembers it, otherwise it keeps what it has and does not ask for those again",
+        OperationAccess::Control, &handlers::clientsResolveRequest, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "client":{"type":"string","minLength":1,"maxLength":64},
+                "allow":{"type":"boolean"}
+            },
+            "required":["client","allow"],"additionalProperties":false
+        })json"),
+        clientsSchema);
+
+    // -----------------------------------------------------------------------
     // The transport bar and the ruler: metronome, count-in, punch region, markers.
     //
     // What a recording needs besides the record button, and the named places of a
@@ -6628,6 +6730,10 @@ OperationRegistry::OperationRegistry() {
         {"pluginScan.start", Scope::Settings},
         {"pluginScan.cancel", Scope::Settings},
         {"pluginScan.setOptions", Scope::Settings},
+        {"clients.setScopes", Scope::Permissions},
+        {"clients.forget", Scope::Permissions},
+        {"clients.disconnect", Scope::Permissions},
+        {"clients.resolveRequest", Scope::Permissions},
 
         // The media library is the machine's too: what it holds and what the
         // user said about a file outlive any project.

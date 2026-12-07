@@ -48,7 +48,7 @@ threat model has to be rewritten before that happens.
 
 ## Scopes
 
-Six words, shared by both transports. An operation requires exactly one.
+Seven words, shared by both transports. An operation requires exactly one.
 
 | Scope | Covers |
 | --- | --- |
@@ -58,6 +58,7 @@ Six words, shared by both transports. An operation requires exactly one.
 | `session` | Launching and stopping session clips and scenes, including returning tracks to arrangement playback. |
 | `hardware-midi` | Physical MIDI ports: `midi.send` and `midi.sendSysEx`. |
 | `settings` | What the Settings window decides about the machine: the audio interface (`audioDevice.set`, `audioDevice.openControlPanel`), which MIDI ports are used (`midiPorts.setInputEnabled`, `midiPorts.setDefaultOutput`), and the plug-in scan (`pluginScan.start`, `pluginScan.cancel`, `pluginScan.setOptions`). |
+| `permissions` | What other clients may do: `clients.setScopes`, `clients.forget`, `clients.disconnect` and `clients.resolveRequest`. Never the caller's own grant. |
 
 The split is by what a user would regret, not by which manager the code calls.
 Driving the transport is separate from editing because a remote that only starts
@@ -92,6 +93,16 @@ written. That bet paid out exactly as designed: when these operations landed,
 every existing grant read as "not granted" and the enforcement already worked.
 `midi.listOutputPorts` is a plain read — port names reveal hardware, not
 project content, and a client that may send needs to know where.
+
+**`permissions` is the Clients page for a MAGDA nobody looks at.** Started with no
+window, MAGDA has no page to tick a scope on and asks nobody when a client is
+refused; `clients.list` shows what the page shows, the pending questions included,
+and a client the user gave `permissions` changes it. It is a scope of its own
+because under `settings` a client trusted with the audio interface could hand
+itself the project. For the same reason every one of these operations refuses the
+caller's own name with `permission_denied`: the scope lets a client act for the
+user towards others, never promote itself. That is intent, like the rest of this
+model: a caller can still claim another name.
 
 **`settings` is the machine, not the project.** Reopening the audio interface
 at another buffer size, switching a MIDI input off or rescanning every plug-in

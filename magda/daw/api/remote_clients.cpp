@@ -134,6 +134,25 @@ void RemoteClientRegistry::notePermissionDenied(const juce::String& clientName,
         pending.transports.addIfNotAlreadyThere(transport);
 }
 
+std::vector<PermissionRequest> RemoteClientRegistry::pendingPermissionRequests() const {
+    const std::scoped_lock lock(mutex_);
+    std::vector<PermissionRequest> result;
+    for (const auto& [key, pending] : pendingPermissions_) {
+        const auto grant = grants_.find(key);
+        if (grant == grants_.end())
+            continue;
+        ScopeSet requested;
+        for (const auto scope : allScopeValues()) {
+            if (pending.scopes.has(scope) && !grant->second.scopes.has(scope) &&
+                !grant->second.dismissedPrompts.has(scope))
+                requested.add(scope);
+        }
+        if (!requested.empty())
+            result.push_back({juce::String(key), pending.transports, requested});
+    }
+    return result;
+}
+
 std::optional<PermissionRequest> RemoteClientRegistry::nextPermissionRequest() {
     const std::scoped_lock lock(mutex_);
     for (auto& [key, pending] : pendingPermissions_) {

@@ -210,6 +210,8 @@ class RemoteApiService {
     /// Install the message-thread diagnostic reader used by read operations.
     void setDiagnosticsSource(std::unique_ptr<class DiagnosticsSource> source);
     void setEngineJobSource(std::shared_ptr<class EngineJobSource> source);
+    /// Hand handlers the registry of clients; it must outlive this service.
+    void setClientRegistry(class RemoteClientRegistry* clients);
 
   private:
     struct CachedResponse {
@@ -274,6 +276,7 @@ class RemoteApiService {
     ChangeSource changes_;
     std::shared_ptr<RemoteJobManager> jobs_ = std::make_shared<RemoteJobManager>();
     std::shared_ptr<class RemoteSessionRecordings> sessionRecordings_;
+    class RemoteClientRegistry* clients_ = nullptr;
     std::shared_ptr<std::atomic<Revision>> revision_ =
         std::make_shared<std::atomic<Revision>>(INITIAL_REVISION);
     std::atomic<bool> shutdown_{false};

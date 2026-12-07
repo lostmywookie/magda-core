@@ -22,6 +22,7 @@ constexpr ScopeNaming kScopeNames[] = {
     {Scope::Session, "session"},
     {Scope::HardwareMidi, "hardware-midi"},
     {Scope::Settings, "settings"},
+    {Scope::Permissions, "permissions"},
 };
 
 static_assert(std::size(kScopeNames) == SCOPE_COUNT,

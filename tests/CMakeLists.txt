@@ -392,6 +392,7 @@ set(TEST_SOURCES
     remote/test_session_scene_lifecycle.cpp
     remote/test_remote_permissions.cpp
     remote/test_remote_permission_conformance.cpp
+    remote/test_remote_clients.cpp
     remote/test_remote_service.cpp
     remote/test_remote_settings.cpp
     remote/test_remote_timeline.cpp

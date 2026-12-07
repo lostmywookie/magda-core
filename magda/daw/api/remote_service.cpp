@@ -429,6 +429,7 @@ Response RemoteApiService::executeFull(const OperationDescriptor& operation, con
     handlerContext.sessionRecordingsOwner = sessionRecordings_;
     handlerContext.engineJobs = engineJobs_.get();
     handlerContext.engineJobsOwner = engineJobs_;
+    handlerContext.clients = clients_;
     handlerContext.revision = revision;
     handlerContext.revisionOwner = revision_;
     HandlerResult result;
@@ -642,6 +643,10 @@ void RemoteApiService::clientDisconnected(const juce::String& clientId) {
 void RemoteApiService::setAuditLog(std::shared_ptr<RemoteAuditLog> log) {
     const std::scoped_lock lock(auditMutex_);
     audit_ = std::move(log);
+}
+
+void RemoteApiService::setClientRegistry(RemoteClientRegistry* clients) {
+    clients_ = clients;
 }
 
 std::shared_ptr<RemoteAuditLog> RemoteApiService::auditLog() const {

@@ -64195,6 +64195,844 @@
       "x-transport-scoped": false
     },
     {
+      "name": "clients.list",
+      "summary": "List the clients MAGDA remembers or has connected: what each may do (scopes), what the user declined for it, its open connections, and the requests that were refused and wait for an answer; self is the caller's own name and scopes every scope there is",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "declined": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "connections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string"
+                        },
+                        "connectedAtMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "transport",
+                        "connectedAtMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "firstSeenMs": {
+                    "type": "number"
+                  },
+                  "lastSeenMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "scopes",
+                  "declined",
+                  "connections",
+                  "firstSeenMs",
+                  "lastSeenMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "requests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "client",
+                  "transports",
+                  "scopes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "disconnected": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "self",
+            "scopes",
+            "clients",
+            "requests"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "clients.setScopes",
+      "summary": "Say exactly what another client may do from its next request on; read is always kept, and a name MAGDA has not seen yet is remembered with these scopes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "scopes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "edit",
+                "transport",
+                "session",
+                "hardware-midi",
+                "settings",
+                "permissions"
+              ],
+              "maxLength": 16384
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "declined": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "connections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string"
+                        },
+                        "connectedAtMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "transport",
+                        "connectedAtMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "firstSeenMs": {
+                    "type": "number"
+                  },
+                  "lastSeenMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "scopes",
+                  "declined",
+                  "connections",
+                  "firstSeenMs",
+                  "lastSeenMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "requests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "client",
+                  "transports",
+                  "scopes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "disconnected": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "self",
+            "scopes",
+            "clients",
+            "requests"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "permissions",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "clients.forget",
+      "summary": "Forget what another client was granted and declined: it is read-only again at its next request, and stays connected",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "declined": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "connections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string"
+                        },
+                        "connectedAtMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "transport",
+                        "connectedAtMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "firstSeenMs": {
+                    "type": "number"
+                  },
+                  "lastSeenMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "scopes",
+                  "declined",
+                  "connections",
+                  "firstSeenMs",
+                  "lastSeenMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "requests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "client",
+                  "transports",
+                  "scopes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "disconnected": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "self",
+            "scopes",
+            "clients",
+            "requests"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "permissions",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "clients.disconnect",
+      "summary": "Close every connection another client holds; disconnected says how many. It may connect again",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "declined": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "connections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string"
+                        },
+                        "connectedAtMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "transport",
+                        "connectedAtMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "firstSeenMs": {
+                    "type": "number"
+                  },
+                  "lastSeenMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "scopes",
+                  "declined",
+                  "connections",
+                  "firstSeenMs",
+                  "lastSeenMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "requests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "client",
+                  "transports",
+                  "scopes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "disconnected": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "self",
+            "scopes",
+            "clients",
+            "requests"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "permissions",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "clients.resolveRequest",
+      "summary": "Answer a refused client that waits in requests: allow grants what it was refused and remembers it, otherwise it keeps what it has and does not ask for those again",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "allow",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "declined": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "connections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string"
+                        },
+                        "connectedAtMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "transport",
+                        "connectedAtMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "firstSeenMs": {
+                    "type": "number"
+                  },
+                  "lastSeenMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "scopes",
+                  "declined",
+                  "connections",
+                  "firstSeenMs",
+                  "lastSeenMs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "requests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "client",
+                  "transports",
+                  "scopes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "disconnected": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "self",
+            "scopes",
+            "clients",
+            "requests"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "permissions",
+      "x-transport-scoped": false
+    },
+    {
       "name": "metronome.get",
       "summary": "Get whether the metronome clicks and what is counted in before recording",
       "paramStructure": "by-name",

@@ -123,6 +123,15 @@ std::vector<Vector> vectors() {
          object({{"port", "conformance-port"},
                  {"bytes", juce::var(juce::Array<juce::var>{0x90, 60, 100})}}),
          ScopeSet{Scope::Read, Scope::HardwareMidi}, true},
+
+        {"another client's grant is refused without the permissions scope", "clients.setScopes",
+         object({{"client", "conformance-other"},
+                 {"scopes", juce::var(juce::Array<juce::var>{"edit"})}}),
+         ScopeSet{Scope::Read, Scope::Edit, Scope::Settings}, false},
+        {"another client's grant is allowed with it", "clients.setScopes",
+         object({{"client", "conformance-other"},
+                 {"scopes", juce::var(juce::Array<juce::var>{"edit"})}}),
+         ScopeSet{Scope::Read, Scope::Permissions}, true},
     };
 }
 
@@ -273,6 +282,7 @@ TEST_CASE("Both transports enforce the same scopes on the same operations",
         MockMagdaApi api;
         RemoteApiService service(api);
         RemoteClientRegistry registry;
+        service.setClientRegistry(&registry);
         registry.setScopes(kClient, testCase.granted);
 
         RemoteWebSocketServer::Options wsOptions;

@@ -144,6 +144,9 @@ class RemoteClientRegistry {
     /// Record a denied request without changing the grant or blocking its caller.
     void notePermissionDenied(const juce::String& clientName, const juce::String& transport,
                               Scope scope);
+    /// Every request that waits for an answer, claimed or not, for a caller that shows
+    /// them all and answers by name.
+    std::vector<PermissionRequest> pendingPermissionRequests() const;
     /// Claim one pending request for presentation on the message thread.
     std::optional<PermissionRequest> nextPermissionRequest();
     /// Grant only the presented scopes, or suppress those prompts after refusal.

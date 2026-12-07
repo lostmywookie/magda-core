@@ -722,6 +722,9 @@ struct RequestContext {
     std::shared_ptr<class RemoteSessionRecordings> sessionRecordingsOwner;
     class EngineJobSource* engineJobs = nullptr;
     std::shared_ptr<class EngineJobSource> engineJobsOwner;
+    // The grants and connections of every client, for the operations that show and
+    // change them. Null where nothing keeps them (a service with no host around it).
+    class RemoteClientRegistry* clients = nullptr;
     // The validated project revision at handler entry. Future job-producing
     // handlers capture this as RemoteJobSpec::acceptedRevision; client values
     // are overwritten alongside the two service pointers above.

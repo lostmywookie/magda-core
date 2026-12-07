@@ -223,6 +223,7 @@ RemoteApiHost::RemoteApiHost(MagdaApi& api, AudioEngine* engine)
     }
 
     service_->setAuditLog(audit_);
+    service_->setClientRegistry(clients_.get());
 
     // Grants are restored before the change handler is installed, so loading
     // them does not immediately write them back out again.

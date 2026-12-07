@@ -30,6 +30,7 @@ client first connects and grant any additional permissions it needs:
 | `session` | Launch, stop, and record Session clips and performances. |
 | `hardware-midi` | Send channel messages and SysEx to physical MIDI outputs. |
 | `settings` | Choose the audio interface and MIDI ports, and run the plug-in scan. |
+| `permissions` | Change what other clients may do and answer their refused requests. Never its own. |
 
 Permission changes apply to the next request. A reconnect or restart is not
 required. Client names are self-declared labels used to remember grants; they

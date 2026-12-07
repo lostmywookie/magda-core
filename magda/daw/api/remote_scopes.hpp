@@ -63,9 +63,17 @@ enum class Scope {
      * plug-in scan. Not project content, so `edit` does not carry it.
      */
     Settings,
+    /**
+     * Change what other clients may do: grant and revoke their scopes, forget and
+     * disconnect them, and answer the question a refused one raises. What the Clients
+     * page of the Connections settings does, for a MAGDA whose window nobody sees.
+     * Never about the caller itself, and apart from `settings` so that a client
+     * trusted with the audio interface cannot hand itself the project.
+     */
+    Permissions,
 };
 
-inline constexpr std::size_t SCOPE_COUNT = 6;
+inline constexpr std::size_t SCOPE_COUNT = 7;
 
 /**
  * @brief A set of scopes, as bits.
@@ -141,7 +149,7 @@ class ScopeSet {
 };
 
 /// The wire and config spelling: `read`, `edit`, `transport`, `session`,
-/// `hardware-midi`, `settings`. Stable — it appears in `system.describe`, in the config
+/// `hardware-midi`, `settings`, `permissions`. Stable — it appears in `system.describe`, in the config
 /// file, and in the audit log.
 juce::String scopeName(Scope scope);
 

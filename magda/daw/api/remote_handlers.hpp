@@ -305,6 +305,11 @@ HandlerResult controllersAdd(MagdaApi&, const juce::var&, const RequestContext&)
 HandlerResult controllersUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersImportProfile(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clientsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clientsSetScopes(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clientsForget(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clientsDisconnect(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult clientsResolveRequest(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsList(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsUpdate(MagdaApi&, const juce::var&, const RequestContext&);

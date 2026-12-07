@@ -30,6 +30,7 @@ target_sources(magda_daw PRIVATE
     remote_settings_handlers.cpp
     remote_chat_handlers.cpp
     remote_controller_handlers.cpp
+    remote_client_handlers.cpp
     remote_media_handlers.cpp
     remote_timeline_handlers.cpp
     remote_arrange_handlers.cpp
