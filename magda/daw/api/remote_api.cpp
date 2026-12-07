@@ -5128,6 +5128,294 @@ OperationRegistry::OperationRegistry() {
         pluginScanSchema);
 
     // -----------------------------------------------------------------------
+    // The media library: the files MAGDA has indexed, what it knows about each,
+    // and reading a folder in.
+    //
+    // It belongs to the machine, so its writes are control operations behind the
+    // settings scope: no undo step and no project revision. Putting a file on a
+    // track is clips.loadSample.
+    // -----------------------------------------------------------------------
+    const auto mediaLibrarySchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "available":{"type":"boolean"},
+            "totalFiles":{"type":"integer","minimum":0},
+            "analysedFiles":{"type":"integer","minimum":0},
+            "revision":{"type":"integer","minimum":0},
+            "sampleTaggerInstalled":{"type":"boolean"},
+            "beatTrackerInstalled":{"type":"boolean"},
+            "textSearchLoaded":{"type":"boolean"},
+            "indexing":{"anyOf":[{"type":"null"},{
+                "type":"object",
+                "properties":{
+                    "folder":{"type":"string"},
+                    "mode":{"type":"string","enum":["changed","new","all"]},
+                    "stage":{"type":"string","enum":["scan","tempo","analysis"]},
+                    "done":{"type":"integer","minimum":0},
+                    "total":{"type":"integer","minimum":0},
+                    "current":{"type":"string"}
+                },
+                "required":["folder","mode","stage","done","total","current"],
+                "additionalProperties":false
+            }]},
+            "last":{"anyOf":[{"type":"null"},{
+                "type":"object",
+                "properties":{
+                    "folder":{"type":"string"},
+                    "mode":{"type":"string","enum":["changed","new","all"]},
+                    "cancelled":{"type":"boolean"},
+                    "error":{"type":"string"},
+                    "inserted":{"type":"integer","minimum":0},
+                    "updated":{"type":"integer","minimum":0},
+                    "skipped":{"type":"integer","minimum":0},
+                    "failed":{"type":"integer","minimum":0},
+                    "analysed":{"type":"integer","minimum":0}
+                },
+                "required":["folder","mode","cancelled","error","inserted","updated","skipped",
+                            "failed","analysed"],
+                "additionalProperties":false
+            }]}
+        },
+        "required":["available","totalFiles","analysedFiles","revision","sampleTaggerInstalled",
+                    "beatTrackerInstalled","textSearchLoaded","indexing","last"],
+        "additionalProperties":false
+    })json");
+    const auto mediaPageSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "items":{"type":"array","items":{
+            "type":"object",
+            "properties":{
+                "id":{"type":"integer","minimum":0},
+                "path":{"type":"string"},
+                "name":{"type":"string"},
+                "kind":{"type":"string"},
+                "format":{"type":"string"},
+                "family":{"type":"string"},
+                "shape":{"type":"string"},
+                "bpm":{"type":["number","null"]},
+                "keyRoot":{"type":["string","null"]},
+                "keyScale":{"type":["string","null"]},
+                "duration":{"type":["number","null"]},
+                "tags":{"type":"array","items":{"type":"string"}},
+                "sizeBytes":{"type":"integer","minimum":0},
+                "userEdited":{"type":"boolean"},
+                "analysed":{"type":"boolean"},
+                "missing":{"type":"boolean"},
+                "score":{"type":["number","null"]}
+            },
+            "required":["id","path","name","kind","format","family","shape","bpm","keyRoot",
+                        "keyScale","duration","tags","sizeBytes","userEdited","analysed",
+                        "missing","score"],
+            "additionalProperties":false
+        }},
+            "offset":{"type":"integer","minimum":0},
+            "total":{"type":["integer","null"],"minimum":0},
+            "semantic":{"type":"boolean"},
+            "revision":{"type":"integer","minimum":0}
+        },
+        "required":["items","offset","total","semantic","revision"],
+        "additionalProperties":false
+    })json");
+    const auto mediaChangedSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "changed":{"type":"integer","minimum":0},
+            "items":{"type":"array","items":{
+            "type":"object",
+            "properties":{
+                "id":{"type":"integer","minimum":0},
+                "path":{"type":"string"},
+                "name":{"type":"string"},
+                "kind":{"type":"string"},
+                "format":{"type":"string"},
+                "family":{"type":"string"},
+                "shape":{"type":"string"},
+                "bpm":{"type":["number","null"]},
+                "keyRoot":{"type":["string","null"]},
+                "keyScale":{"type":["string","null"]},
+                "duration":{"type":["number","null"]},
+                "tags":{"type":"array","items":{"type":"string"}},
+                "sizeBytes":{"type":"integer","minimum":0},
+                "userEdited":{"type":"boolean"},
+                "analysed":{"type":"boolean"},
+                "missing":{"type":"boolean"},
+                "score":{"type":["number","null"]}
+            },
+            "required":["id","path","name","kind","format","family","shape","bpm","keyRoot",
+                        "keyScale","duration","tags","sizeBytes","userEdited","analysed",
+                        "missing","score"],
+            "additionalProperties":false
+        }}
+        },
+        "required":["changed","items"],"additionalProperties":false
+    })json");
+    const auto mediaRemovedSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{"removed":{"type":"integer","minimum":0}},
+        "required":["removed"],"additionalProperties":false
+    })json");
+    const auto mediaFavoritesSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{"paths":{"type":"array","items":{"type":"string"}}},
+        "required":["paths"],"additionalProperties":false
+    })json");
+    const auto mediaFolderInput = operationInputSchema(R"json({
+        "type":"object",
+        "properties":{"path":{"type":"string","minLength":1,"maxLength":1024}},
+        "required":["path"],"additionalProperties":false
+    })json");
+    const auto mediaIdsInput = operationInputSchema(R"json({
+        "type":"object",
+        "properties":{"fileIds":{"type":"array","minItems":1,"maxItems":1000,
+                           "items":{"type":"integer","minimum":0}}},
+        "required":["fileIds"],"additionalProperties":false
+    })json");
+    add("media.getLibrary",
+        "Get the media library's size, whether its models are installed, the folder being read "
+        "in and how far that is, and how the last read ended",
+        OperationAccess::Read, &handlers::mediaGetLibrary, emptyObjectSchema(), mediaLibrarySchema);
+    add("media.search",
+        "List the library's files that pass the filters, a page at a time; text matches words "
+        "of the name, the path and the tags",
+        OperationAccess::Read, &handlers::mediaSearch, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "text":{"type":"string","maxLength":256},
+                "kind":{"type":"string","enum":["audio","preset","clip","progression"]},
+                "family":{"type":"string","maxLength":64},
+                "shape":{"type":"string","enum":["one-shot","loop","sustained"]},
+                "tonal":{"type":"boolean"},
+                "bpmMin":{"type":"number","minimum":1,"maximum":999},
+                "bpmMax":{"type":"number","minimum":1,"maximum":999},
+                "keyRoot":{"type":"string","maxLength":8},
+                "keyScale":{"type":"string","maxLength":16},
+                "format":{"type":"string","maxLength":16},
+                "tags":{"type":"string","maxLength":256},
+                "sort":{"type":"string","enum":["default","name","family","shape","bpm","key",
+                                                "duration","tags"]},
+                "descending":{"type":"boolean"},
+                "limit":{"type":"integer","minimum":1,"maximum":500},
+                "offset":{"type":"integer","minimum":0}
+            },
+            "additionalProperties":false
+        })json"),
+        mediaPageSchema);
+    add("media.searchRanked",
+        "Rank the library's files with the Sample Tagger models, by what text means or by "
+        "likeness to the sound of the file similarTo names; runs as a job whose result is a page",
+        OperationAccess::Read, &handlers::mediaSearchRanked, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "text":{"type":"string","minLength":1,"maxLength":256},
+                "similarTo":{"type":"integer","minimum":0},
+                "kind":{"type":"string","enum":["audio","preset","clip","progression"]},
+                "family":{"type":"string","maxLength":64},
+                "shape":{"type":"string","enum":["one-shot","loop","sustained"]},
+                "tonal":{"type":"boolean"},
+                "bpmMin":{"type":"number","minimum":1,"maximum":999},
+                "bpmMax":{"type":"number","minimum":1,"maximum":999},
+                "keyRoot":{"type":"string","maxLength":8},
+                "keyScale":{"type":"string","maxLength":16},
+                "format":{"type":"string","maxLength":16},
+                "tags":{"type":"string","maxLength":256},
+                "sort":{"type":"string","enum":["default","name","family","shape","bpm","key",
+                                                "duration","tags"]},
+                "descending":{"type":"boolean"},
+                "limit":{"type":"integer","minimum":1,"maximum":50},
+                "offset":{"type":"integer","minimum":0}
+            },
+            "additionalProperties":false
+        })json"),
+        remoteJobSchema());
+    add("media.listTags", "List the library's tags that start with a prefix, most used first",
+        OperationAccess::Read, &handlers::mediaListTags, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "prefix":{"type":"string","maxLength":64},
+                "limit":{"type":"integer","minimum":1,"maximum":100}
+            },
+            "additionalProperties":false
+        })json"),
+        parseSchema(R"json({
+            "type":"object",
+            "properties":{"tags":{"type":"array","items":{"type":"string"}}},
+            "required":["tags"],"additionalProperties":false
+        })json"));
+    add("media.update",
+        "Set the user's own name, family, shape, tempo, key or tags for library files; tags "
+        "replace the files' tags, and a field left out keeps its value",
+        OperationAccess::Control, &handlers::mediaUpdate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "fileIds":{"type":"array","minItems":1,"maxItems":1000,
+                           "items":{"type":"integer","minimum":0}},
+                "name":{"type":"string","maxLength":256},
+                "family":{"type":"string","enum":["drum","bass","lead","pad","keys","guitar",
+                                                  "orchestral","vocal","fx","texture"]},
+                "shape":{"type":"string","enum":["one-shot","loop","sustained"]},
+                "bpm":{"type":"number","minimum":1,"maximum":999},
+                "keyRoot":{"type":"string","minLength":1,"maxLength":8},
+                "keyScale":{"type":"string","minLength":1,"maxLength":16},
+                "tags":{"type":"array","maxItems":64,
+                        "items":{"type":"string","minLength":1,"maxLength":64}}
+            },
+            "required":["fileIds"],"additionalProperties":false
+        })json"),
+        mediaChangedSchema);
+    add("media.resetDetected",
+        "Drop the user's own values for library files and show what indexing found again",
+        OperationAccess::Control, &handlers::mediaResetDetected, mediaIdsInput,
+        mediaChangedSchema);
+    add("media.remove", "Forget library files; the files themselves stay on disk",
+        OperationAccess::Control, &handlers::mediaRemove, mediaIdsInput, mediaRemovedSchema);
+    add("media.getFolder", "Get whether a folder exists and whether the library holds files of it",
+        OperationAccess::Read, &handlers::mediaGetFolder, mediaFolderInput, parseSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string"},
+                "exists":{"type":"boolean"},
+                "indexed":{"type":"boolean"}
+            },
+            "required":["path","exists","indexed"],"additionalProperties":false
+        })json"));
+    add("media.indexFolder",
+        "Read a folder into the library off the audio and message threads: changed reads new "
+        "and changed files, new only unseen ones, all everything again; read media.getLibrary "
+        "for its progress",
+        OperationAccess::Control, &handlers::mediaIndexFolder, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":1024},
+                "mode":{"type":"string","enum":["changed","new","all"]},
+                "tags":{"type":"array","maxItems":32,
+                        "items":{"type":"string","minLength":1,"maxLength":64}},
+                "tagFolderName":{"type":"boolean"},
+                "tagPath":{"type":"boolean"}
+            },
+            "required":["path"],"additionalProperties":false
+        })json"),
+        mediaLibrarySchema);
+    add("media.cancelIndex", "Stop reading a folder into the library; what was read stays",
+        OperationAccess::Control, &handlers::mediaCancelIndex, emptyObjectSchema(),
+        mediaLibrarySchema);
+    add("media.removeFolder",
+        "Forget every library file under a folder; the files themselves stay on disk",
+        OperationAccess::Control, &handlers::mediaRemoveFolder, mediaFolderInput,
+        mediaRemovedSchema);
+    add("media.getFavorites", "List the folders the file browser keeps at hand",
+        OperationAccess::Read, &handlers::mediaGetFavorites, emptyObjectSchema(),
+        mediaFavoritesSchema);
+    add("media.setFavorites", "Replace the folders the file browser keeps at hand",
+        OperationAccess::Control, &handlers::mediaSetFavorites, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"paths":{"type":"array","maxItems":256,
+                                   "items":{"type":"string","minLength":1,"maxLength":1024}}},
+            "required":["paths"],"additionalProperties":false
+        })json"),
+        mediaFavoritesSchema);
+
+    // -----------------------------------------------------------------------
     // The transport bar and the ruler: metronome, count-in, punch region, markers.
     //
     // What a recording needs besides the record button, and the named places of a
@@ -5826,6 +6114,16 @@ OperationRegistry::OperationRegistry() {
         {"pluginScan.start", Scope::Settings},
         {"pluginScan.cancel", Scope::Settings},
         {"pluginScan.setOptions", Scope::Settings},
+
+        // The media library is the machine's too: what it holds and what the
+        // user said about a file outlive any project.
+        {"media.update", Scope::Settings},
+        {"media.resetDetected", Scope::Settings},
+        {"media.remove", Scope::Settings},
+        {"media.indexFolder", Scope::Settings},
+        {"media.cancelIndex", Scope::Settings},
+        {"media.removeFolder", Scope::Settings},
+        {"media.setFavorites", Scope::Settings},
 
         // How a recording is made is the transport's; the named places of a song
         // are project content.

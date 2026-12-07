@@ -138,6 +138,9 @@ class MediaDbQuery {
     /** @brief Rows a filter-only browse with @p filters would page through. */
     [[nodiscard]] int countMatching(const QueryFilters& filters) const;
 
+    /** @brief The rows with these ids, in the order given; ids the library lacks are left out. */
+    [[nodiscard]] std::vector<QueryResult> rows(const std::vector<std::int64_t>& fileIds) const;
+
     /** @brief Distinct library tags starting with @p prefix, most used first. */
     [[nodiscard]] std::vector<std::string> tagsWithPrefix(const std::string& prefix,
                                                           int limit = 8) const;

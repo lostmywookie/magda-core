@@ -271,6 +271,19 @@ HandlerResult pluginScanGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanStart(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanCancel(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanSetOptions(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaGetLibrary(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaSearch(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaSearchRanked(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaListTags(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaUpdate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaResetDetected(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaRemove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaGetFolder(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaIndexFolder(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaCancelIndex(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaRemoveFolder(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaGetFavorites(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult mediaSetFavorites(MagdaApi&, const juce::var&, const RequestContext&);
 
 // The transport bar and the ruler: metronome, count-in, punch region, markers
 HandlerResult metronomeGet(MagdaApi&, const juce::var&, const RequestContext&);

@@ -18,7 +18,9 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -31,6 +33,7 @@
 #include "magda/daw/api/focused_api.hpp"
 #include "magda/daw/api/groove_api.hpp"
 #include "magda/daw/api/magda_api.hpp"
+#include "magda/daw/api/media_api.hpp"
 #include "magda/daw/api/midi_api.hpp"
 #include "magda/daw/api/plugin_api.hpp"
 #include "magda/daw/api/project_api.hpp"
@@ -2236,6 +2239,208 @@ class MockTimelineApi : public TimelineApi {
     }
 };
 
+/// A library of a few rows kept in memory. Searching it is a plain scan: the tests are of
+/// what the Remote API asks and answers, not of the query engine.
+class MockMediaApi : public MediaApi {
+  public:
+    MediaLibraryView view;
+    std::vector<media::QueryResult> rows;
+    std::vector<std::string> favoritePaths;
+    std::vector<MediaIndexRequest> indexRequests;
+    std::optional<MediaQuery> lastQuery;
+    /// What a ranked search refuses with, when not empty.
+    juce::String rankedRefusal;
+    int rankedCalls = 0;
+
+    media::QueryResult& add(std::int64_t id, const std::string& path, const std::string& family,
+                            std::vector<std::string> tags = {}) {
+        media::QueryResult row;
+        row.fileId = id;
+        row.path = path;
+        row.kind = "audio";
+        row.family = family;
+        row.shape = "one-shot";
+        row.tags = std::move(tags);
+        row.score = std::numeric_limits<float>::quiet_NaN();
+        rows.push_back(std::move(row));
+        view.available = true;
+        view.totalFiles = static_cast<int>(rows.size());
+        return rows.back();
+    }
+
+    MediaLibraryView library() override {
+        view.totalFiles = static_cast<int>(rows.size());
+        return view;
+    }
+
+    MediaPage search(const MediaQuery& query) override {
+        lastQuery = query;
+        std::vector<media::QueryResult> matching;
+        for (const auto& row : rows)
+            if (passes(row, query))
+                matching.push_back(row);
+        MediaPage page;
+        if (!query.text)
+            page.total = static_cast<int>(matching.size());
+        for (int index = query.offset;
+             index < static_cast<int>(matching.size()) && index < query.offset + query.limit;
+             ++index)
+            page.items.push_back(matching[static_cast<std::size_t>(index)]);
+        return page;
+    }
+
+    MediaPage searchRanked(const MediaQuery& query, const std::atomic_bool&,
+                           juce::String& refusal) override {
+        ++rankedCalls;
+        lastQuery = query;
+        if (rankedRefusal.isNotEmpty()) {
+            refusal = rankedRefusal;
+            return {};
+        }
+        MediaPage page;
+        page.semantic = true;
+        for (const auto& row : rows) {
+            if (query.similarTo && row.fileId == *query.similarTo)
+                continue;
+            page.items.push_back(row);
+            page.items.back().score = 0.5F;
+            if (static_cast<int>(page.items.size()) == query.limit)
+                break;
+        }
+        return page;
+    }
+
+    std::vector<std::string> tags(const std::string& prefix, int limit) override {
+        std::vector<std::string> found;
+        for (const auto& row : rows)
+            for (const auto& tag : row.tags)
+                if (tag.starts_with(prefix) && std::ranges::find(found, tag) == found.end() &&
+                    static_cast<int>(found.size()) < limit)
+                    found.push_back(tag);
+        return found;
+    }
+
+    std::vector<media::QueryResult> items(const std::vector<std::int64_t>& fileIds) override {
+        std::vector<media::QueryResult> found;
+        for (const auto fileId : fileIds)
+            if (auto* row = find(fileId))
+                found.push_back(*row);
+        return found;
+    }
+
+    int update(const std::vector<std::int64_t>& fileIds,
+               const media::BulkEditableMediaUpdate& update,
+               const std::optional<std::string>& displayName) override {
+        int changed = 0;
+        for (const auto fileId : fileIds) {
+            auto* row = find(fileId);
+            if (row == nullptr)
+                continue;
+            if (update.family)
+                row->family = *update.family;
+            if (update.shape)
+                row->shape = *update.shape;
+            if (update.bpm)
+                row->bpm = update.bpm;
+            if (update.keyRoot)
+                row->keyRoot = update.keyRoot;
+            if (update.keyScale)
+                row->keyScale = update.keyScale;
+            if (update.tags)
+                row->tags = *update.tags;
+            if (displayName)
+                row->displayName = displayName->empty() ? std::nullopt : displayName;
+            row->userEdited = true;
+            ++changed;
+        }
+        if (changed > 0)
+            ++view.revision;
+        return changed;
+    }
+
+    int resetToDetected(const std::vector<std::int64_t>& fileIds) override {
+        int changed = 0;
+        for (const auto fileId : fileIds)
+            if (auto* row = find(fileId); row != nullptr && row->userEdited) {
+                row->userEdited = false;
+                row->bpm.reset();
+                ++changed;
+            }
+        return changed;
+    }
+
+    int remove(const std::vector<std::int64_t>& fileIds) override {
+        return static_cast<int>(std::erase_if(rows, [&](const media::QueryResult& row) {
+            return std::ranges::find(fileIds, row.fileId) != fileIds.end();
+        }));
+    }
+
+    bool folderIndexed(const juce::File& folder) override {
+        return std::ranges::any_of(rows, [&](const media::QueryResult& row) {
+            return juce::File(juce::String(row.path.string())).isAChildOf(folder);
+        });
+    }
+
+    int removeFolder(const juce::File& folder) override {
+        return static_cast<int>(std::erase_if(rows, [&](const media::QueryResult& row) {
+            return juce::File(juce::String(row.path.string())).isAChildOf(folder);
+        }));
+    }
+
+    bool startIndex(const MediaIndexRequest& request) override {
+        if (view.indexing)
+            return false;
+        indexRequests.push_back(request);
+        view.indexing = MediaIndexProgress{.folder = request.folder.getFullPathName(),
+                                           .mode = request.mode,
+                                           .stage = "scan"};
+        return true;
+    }
+
+    bool cancelIndex() override {
+        if (!view.indexing)
+            return false;
+        view.last = MediaIndexOutcome{.folder = view.indexing->folder,
+                                      .mode = view.indexing->mode,
+                                      .cancelled = true};
+        view.indexing.reset();
+        return true;
+    }
+
+    std::vector<std::string> favorites() override {
+        return favoritePaths;
+    }
+
+    void setFavorites(const std::vector<std::string>& paths) override {
+        favoritePaths = paths;
+    }
+
+  private:
+    media::QueryResult* find(std::int64_t fileId) {
+        const auto found = std::ranges::find(rows, fileId, &media::QueryResult::fileId);
+        return found == rows.end() ? nullptr : &*found;
+    }
+
+    static bool passes(const media::QueryResult& row, const MediaQuery& query) {
+        const auto& filters = query.filters;
+        if (filters.kind && row.kind != *filters.kind)
+            return false;
+        if (filters.family && row.family != *filters.family)
+            return false;
+        if (filters.shape && row.shape != *filters.shape)
+            return false;
+        if (filters.bpmMin && (!row.bpm || *row.bpm < *filters.bpmMin))
+            return false;
+        if (filters.bpmMax && (!row.bpm || *row.bpm > *filters.bpmMax))
+            return false;
+        if (filters.tags && std::ranges::find(row.tags, *filters.tags) == row.tags.end())
+            return false;
+        if (query.text && row.path.string().find(*query.text) == std::string::npos)
+            return false;
+        return true;
+    }
+};
+
 class MockMagdaApi : public MagdaApi {
   public:
     MockSelectionApi selection_;
@@ -2253,6 +2458,7 @@ class MockMagdaApi : public MagdaApi {
     MockDeviceApi devices_;
     MockGrooveApi grooves_;
     MockSettingsApi settings_;
+    MockMediaApi media_;
     MockTimelineApi timeline_;
 
     SelectionApi& selection() override {
@@ -2299,6 +2505,9 @@ class MockMagdaApi : public MagdaApi {
     }
     SettingsApi& settings() override {
         return settings_;
+    }
+    MediaApi& media() override {
+        return media_;
     }
     TimelineApi& timeline() override {
         return timeline_;

@@ -727,6 +727,16 @@ bool rebuildFts(sqlite3* handle) {
 
 }  // namespace
 
+bool rebuildSearchIndex(MediaDatabase& db) {
+    auto* handle = db.handle();
+    if (sqlite3_exec(handle, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    const bool ok = rebuildFts(handle);
+    sqlite3_exec(handle, ok ? "COMMIT" : "ROLLBACK", nullptr, nullptr, nullptr);
+    return ok;
+}
+
 bool updateEditableMediaRow(MediaDatabase& db, const EditableMediaRow& row) {
     if (row.fileId < 0 || row.path.empty()) {
         return false;

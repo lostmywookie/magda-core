@@ -10,6 +10,7 @@
 #include "focused_api_live.hpp"
 #include "groove_api_live.hpp"
 #include "magda_api.hpp"
+#include "media_api_live.hpp"
 #include "midi_api_live.hpp"
 #include "plugin_api_live.hpp"
 #include "project_api_live.hpp"
@@ -72,6 +73,9 @@ class MagdaApiLive : public MagdaApi {
     }
     SettingsApi& settings() override {
         return settings_;
+    }
+    MediaApi& media() override {
+        return media_;
     }
     TimelineApi& timeline() override {
         return timeline_;
@@ -165,6 +169,7 @@ class MagdaApiLive : public MagdaApi {
     DeviceApiLive devices_;
     GrooveApiLive grooves_;
     SettingsApiLive settings_;
+    MediaApiLive media_;
     TimelineApiLive timeline_;
 };
 

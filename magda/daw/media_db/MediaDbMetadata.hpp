@@ -217,6 +217,13 @@ void setUserKeyRootForFile(const std::filesystem::path& path, std::optional<std:
 // Same range-query semantics as hasIndexedDescendant.
 int removeFolderFromLibrary(MediaDatabase& db, const std::filesystem::path& folder);
 
+// Rewrite the text index (media_fts) from the rows and their tags, in one
+// transaction. The index is a contentless FTS5 table, which refuses a plain
+// DELETE: a folder taken out of the library, or a file read in again, leaves
+// its old words behind, and a new row that gets a freed id answers to them.
+// Call this after either. Returns false when the index could not be written.
+bool rebuildSearchIndex(MediaDatabase& db);
+
 int removeFolderFromLibrary(const std::filesystem::path& folder);
 
 // Rewrite media_file.path (and media_fts.path_text) so every row under

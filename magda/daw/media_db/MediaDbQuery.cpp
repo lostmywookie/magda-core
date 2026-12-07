@@ -63,22 +63,25 @@ BuiltWhere buildWhere(const QueryFilters& f) {
     addText("kind", f.kind);
     addText("family", f.family);
     addText("shape", f.shape);
-    addText("key_root", f.keyRoot);
-    addText("key_scale", f.keyScale);
+    // Tempo and key are filtered by the value a row shows: the user's where
+    // they set one, the detected one otherwise.
+    addText("COALESCE(key_root_user, key_root)", f.keyRoot);
+    addText("COALESCE(key_scale_user, key_scale)", f.keyScale);
     addText("format", f.format);
-    addDouble("bpm", ">=", f.bpmMin);
-    addDouble("bpm", "<=", f.bpmMax);
-    if (f.tonal) {
-        clauses.emplace_back("tonal = ?");
-        w.intBinds.emplace_back("tonal", *f.tonal ? 1 : 0);
-    }
     // Tag filter — FTS5 column-scoped MATCH on tag_text. Multi-token
     // input is implicit AND in FTS5 (e.g. "drum 808" matches rows whose
     // tag_text contains both "drum" and "808"). Bound as text just like
-    // any column equality, so bindAll order stays valid.
+    // any column equality, and placed with the other text clauses: bindAll
+    // binds every text before the first number.
     if (f.tags && !f.tags->empty()) {
         clauses.emplace_back("id IN (SELECT rowid FROM media_fts WHERE tag_text MATCH ?)");
         w.textBinds.emplace_back("tags", *f.tags);
+    }
+    addDouble("COALESCE(bpm_user, bpm)", ">=", f.bpmMin);
+    addDouble("COALESCE(bpm_user, bpm)", "<=", f.bpmMax);
+    if (f.tonal) {
+        clauses.emplace_back("tonal = ?");
+        w.intBinds.emplace_back("tonal", *f.tonal ? 1 : 0);
     }
 
     w.clause = clauses.front();
@@ -847,6 +850,14 @@ int MediaDbQuery::countMatching(const QueryFilters& filters) const {
     }
     sqlite3_finalize(stmt);
     return n;
+}
+
+std::vector<QueryResult> MediaDbQuery::rows(const std::vector<std::int64_t>& fileIds) const {
+    std::vector<std::pair<float, std::int64_t>> unscored;
+    unscored.reserve(fileIds.size());
+    for (const auto fileId : fileIds)
+        unscored.emplace_back(std::numeric_limits<float>::quiet_NaN(), fileId);
+    return hydrate(db_.handle(), unscored);
 }
 
 std::vector<std::string> MediaDbQuery::tagsWithPrefix(const std::string& prefix, int limit) const {

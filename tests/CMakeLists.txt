@@ -396,6 +396,7 @@ set(TEST_SOURCES
     remote/test_remote_settings.cpp
     remote/test_remote_timeline.cpp
     remote/test_remote_arrange.cpp
+    remote/test_remote_media.cpp
     remote/test_remote_xruns.cpp
     remote/test_transport_api_engine_state.cpp
     remote/test_remote_jobs.cpp

@@ -14,6 +14,7 @@ target_sources(magda_daw PRIVATE
     focused_api_live.cpp
     plugin_api_live.cpp
     settings_api_live.cpp
+    media_api_live.cpp
     device_api_live.cpp
     groove_api_live.cpp
     osc_command_sink_live.cpp
@@ -25,6 +26,7 @@ target_sources(magda_daw PRIVATE
     remote_parameter_handlers.cpp
     remote_sidechain_handlers.cpp
     remote_settings_handlers.cpp
+    remote_media_handlers.cpp
     remote_timeline_handlers.cpp
     remote_arrange_handlers.cpp
     remote_speech_analysis.cpp
@@ -75,6 +77,8 @@ target_sources(magda_daw PRIVATE
     plugin_api_live.hpp
     settings_api.hpp
     settings_api_live.hpp
+    media_api.hpp
+    media_api_live.hpp
     timeline_api.hpp
     timeline_api_live.hpp
     groove_api.hpp

@@ -25,6 +25,7 @@
 
 #include "../../magda/daw/media_db/MediaDatabase.hpp"
 #include "../../magda/daw/media_db/MediaDbIndexer.hpp"
+#include "../../magda/daw/media_db/MediaDbMetadata.hpp"
 #include "../../magda/daw/media_db/MediaDbQuery.hpp"
 
 namespace fs = std::filesystem;
@@ -317,6 +318,94 @@ TEST_CASE("query: countMatching agrees with filter-only browse", "[media_db][que
     range.bpmMin = 100.0;
     range.bpmMax = 145.0;
     REQUIRE(q.countMatching(range) == 1);
+}
+
+TEST_CASE("query: tempo and key filters see the values the user set", "[media_db][query]") {
+    TempDir dir;
+    MediaDatabase db(":memory:");
+    populateCorpus(dir.path(), db);
+    MediaDbQuery q(db, nullptr, nullptr);
+    const auto pad = dir.path() / "Pads" / "warm_analog.wav";
+
+    QueryFilters tempo;
+    tempo.bpmMin = 115.0;
+    tempo.bpmMax = 125.0;
+    REQUIRE(q.countMatching(tempo) == 0);
+    magda::media::setUserBpm(db, pad, 120.0);
+    auto atTempo = q.search(std::nullopt, tempo);
+    REQUIRE(atTempo.size() == 1);
+    REQUIRE(atTempo.front().bpm.value() == 120.0);
+    REQUIRE(q.countMatching(tempo) == 1);
+
+    QueryFilters key;
+    key.keyRoot = "D";
+    key.keyScale = "minor";
+    REQUIRE(q.countMatching(key) == 0);
+    magda::media::setUserKey(db, pad, std::string("D"), std::string("minor"));
+    REQUIRE(q.countMatching(key) == 1);
+
+    // Dropping the user's tempo takes the file out of the range again.
+    magda::media::setUserBpm(db, pad, std::nullopt);
+    REQUIRE(q.countMatching(tempo) == 0);
+}
+
+TEST_CASE("query: a rebuilt text index forgets the words of what was read before",
+          "[media_db][query]") {
+    TempDir dir;
+    MediaDatabase db(":memory:");
+    writeMonoWav(dir.path() / "Drums" / "kick.wav", 0.4, 80.0);
+    writeMonoWav(dir.path() / "Pads" / "warm.wav", 2.0, 220.0);
+
+    MediaDbIndexer indexer(db, nullptr);
+    indexer.setScanTagOptions({.customTags = {"firstpass"}, .root = dir.path()});
+    REQUIRE(indexer.indexDirectory(dir.path()).inserted == 2);
+    indexer.setScanTagOptions({.customTags = {"secondpass"}, .root = dir.path()});
+    REQUIRE(indexer.indexDirectory(dir.path(), 0, MediaDbIndexer::Mode::ForceAll).updated == 2);
+
+    MediaDbQuery q(db, nullptr, nullptr);
+    QueryFilters first;
+    first.tags = "firstpass";
+    QueryFilters second;
+    second.tags = "secondpass";
+
+    REQUIRE(magda::media::rebuildSearchIndex(db));
+    REQUIRE(q.search(std::nullopt, first).empty());
+    REQUIRE(q.search(std::nullopt, second).size() == 2);
+    REQUIRE(q.search(std::string("firstpass"), {}).empty());
+
+    // A folder that left the library takes its words with it.
+    REQUIRE(magda::media::removeFolderFromLibrary(db, dir.path() / "Drums") == 1);
+    REQUIRE(magda::media::rebuildSearchIndex(db));
+    REQUIRE(q.search(std::string("kick"), {}).empty());
+    REQUIRE(q.search(std::string("warm"), {}).size() == 1);
+}
+
+TEST_CASE("query: a tag filter combines with a tempo range", "[media_db][query]") {
+    TempDir dir;
+    MediaDatabase db(":memory:");
+    populateCorpus(dir.path(), db);
+    MediaDbQuery q(db, nullptr, nullptr);
+
+    QueryFilters bass;
+    bass.tags = "bass";
+    const auto tagged = q.search(std::nullopt, bass);
+    REQUIRE(tagged.size() == 1);
+
+    // The 808 loop is the tagged file and sits at 140 bpm.
+    bass.bpmMin = 100.0;
+    bass.bpmMax = 145.0;
+    const auto both = q.search(std::nullopt, bass);
+    REQUIRE(both.size() == 1);
+    REQUIRE(both.front().fileId == tagged.front().fileId);
+    REQUIRE(q.countMatching(bass) == 1);
+
+    bass.bpmMax = 120.0;
+    REQUIRE(q.search(std::nullopt, bass).empty());
+
+    QueryFilters drums;
+    drums.tags = "drums";
+    drums.bpmMin = 100.0;
+    REQUIRE(q.search(std::nullopt, drums).empty());
 }
 
 TEST_CASE("query: tagsWithPrefix ranks by use and escapes LIKE wildcards", "[media_db][query]") {
