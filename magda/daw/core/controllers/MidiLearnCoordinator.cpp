@@ -138,6 +138,18 @@ bool MidiLearnCoordinator::isLearning(const ControlTarget& target) const {
     return armedParam_ == target.paramIndex;
 }
 
+std::optional<ControlTarget> MidiLearnCoordinator::armedTarget() const {
+    if (!armed_)
+        return std::nullopt;
+    ControlTarget target;
+    target.kind = armedOwner_;
+    target.devicePath = armedPath_;
+    target.paramIndex = armedParam_;
+    target.modId = armedModId_;
+    target.modParamIndex = armedModParamIndex_;
+    return target;
+}
+
 int MidiLearnCoordinator::clearMappings(const ControlTarget& target) {
     jassert(juce::MessageManager::getInstanceWithoutCreating() == nullptr ||
             juce::MessageManager::getInstanceWithoutCreating()->isThisTheMessageThread());

@@ -11,6 +11,7 @@
 #include "groove_api_live.hpp"
 #include "magda_api.hpp"
 #include "chat_api_live.hpp"
+#include "controllers_api_live.hpp"
 #include "media_api_live.hpp"
 #include "midi_api_live.hpp"
 #include "plugin_api_live.hpp"
@@ -83,6 +84,9 @@ class MagdaApiLive : public MagdaApi {
     }
     ChatApi& chat() override {
         return chat_;
+    }
+    ControllersApi& controllers() override {
+        return controllers_;
     }
 
     /** Wire the AI console: the application owns it, as a panel or out of sight. */
@@ -180,6 +184,7 @@ class MagdaApiLive : public MagdaApi {
     SettingsApiLive settings_;
     MediaApiLive media_;
     ChatApiLive chat_;
+    ControllersApiLive controllers_;
     TimelineApiLive timeline_;
 };
 

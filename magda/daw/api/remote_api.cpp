@@ -5612,6 +5612,214 @@ OperationRegistry::OperationRegistry() {
         aiSettingsSchema);
 
     // -----------------------------------------------------------------------
+    // Hardware controllers, what their controls are bound to, and MIDI learn.
+    //
+    // The window keeps none of it in the undo history. There is no event topic: each
+    // answer carries a revision that moves when a controller or a binding changes.
+    // -----------------------------------------------------------------------
+    const auto controllersSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "controllers":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "vendor":{"type":"string"},
+                    "profileId":{"type":"string"},
+                    "inputPort":{"type":"string"},
+                    "inputPortName":{"type":"string"},
+                    "enabled":{"type":"boolean"},
+                    "connected":{"type":"boolean"},
+                    "bindingCount":{"type":"integer"}
+                },
+                "required":["id","name","vendor","profileId","inputPort","inputPortName",
+                            "enabled","connected","bindingCount"],
+                "additionalProperties":false
+            }},
+            "profiles":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "vendor":{"type":"string"},
+                    "name":{"type":"string"},
+                    "controlCount":{"type":"integer"}
+                },
+                "required":["id","vendor","name","controlCount"],
+                "additionalProperties":false
+            }},
+            "inputs":{"type":"array","items":{
+                "type":"object",
+                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
+                "required":["id","name"],"additionalProperties":false
+            }},
+            "revision":{"type":"integer"},
+            "id":{"type":"string"}
+        },
+        "required":["controllers","profiles","inputs","revision"],
+        "additionalProperties":false
+    })json");
+    add("controllers.list",
+        "List the hardware controllers, the profiles one can be made from, and the MIDI "
+        "inputs that are there",
+        OperationAccess::Read, &handlers::controllersList, emptyObjectSchema(),
+        controllersSchema);
+    add("controllers.add",
+        "Add a controller from a profile, with its profile's bindings; the answer names it in id",
+        OperationAccess::Control, &handlers::controllersAdd, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "profileId":{"type":"string","minLength":1,"maxLength":256},
+                "inputPort":{"type":"string","maxLength":1024}
+            },
+            "required":["profileId"],"additionalProperties":false
+        })json"),
+        controllersSchema);
+    add("controllers.update",
+        "Give a controller another MIDI input (empty for none), or switch it on or off: one "
+        "controller is on per input",
+        OperationAccess::Control, &handlers::controllersUpdate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":64},
+                "inputPort":{"type":"string","maxLength":1024},
+                "enabled":{"type":"boolean"}
+            },
+            "required":["id"],"additionalProperties":false
+        })json"),
+        controllersSchema);
+    add("controllers.remove", "Remove a controller and its bindings", OperationAccess::Control,
+        &handlers::controllersRemove, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"id":{"type":"string","minLength":1,"maxLength":64}},
+            "required":["id"],"additionalProperties":false
+        })json"),
+        controllersSchema);
+
+    const auto bindingsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "bindings":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "scope":{"type":"string","enum":["project","global"]},
+                    "source":{
+                        "type":"object",
+                        "properties":{
+                            "kind":{"type":"string","enum":["midi","osc"]},
+                            "port":{"type":"string"},
+                            "controllerId":{"type":"string"},
+                            "controllerName":{"type":"string"},
+                            "message":{"type":"string"},
+                            "channel":{"type":"integer"},
+                            "number":{"type":"integer"},
+                            "oscAddress":{"type":"string"},
+                            "oscArgIndex":{"type":"integer"}
+                        },
+                        "required":["kind","port","controllerId","controllerName","message",
+                                    "channel","number","oscAddress","oscArgIndex"],
+                        "additionalProperties":false
+                    },
+                    "targetKind":{"type":"string","enum":["control","alias","resolver"]},
+                    "targetName":{"type":"string"},
+                    "target":{},
+                    "label":{"type":"string"},
+                    "mode":{"type":"string"},
+                    "min":{"type":"number"},
+                    "max":{"type":"number"},
+                    "curve":{"type":"string"}
+                },
+                "required":["id","scope","source","targetKind","targetName","target","label",
+                            "mode","min","max","curve"],
+                "additionalProperties":false
+            }},
+            "revision":{"type":"integer"},
+            "removed":{"type":"integer"}
+        },
+        "required":["bindings","revision"],
+        "additionalProperties":false
+    })json");
+    add("bindings.list",
+        "List what controller controls are bound to: the learned bindings of the project and "
+        "the bindings of the controllers; target is null where it cannot be told right now",
+        OperationAccess::Read, &handlers::bindingsList, emptyObjectSchema(), bindingsSchema);
+    add("bindings.remove", "Remove one binding", OperationAccess::Control,
+        &handlers::bindingsRemove, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"id":{"type":"string","minLength":1,"maxLength":64}},
+            "required":["id"],"additionalProperties":false
+        })json"),
+        bindingsSchema);
+    add("bindings.clear",
+        "Remove what was learned for a target; removed says how many bindings went",
+        OperationAccess::Control, &handlers::bindingsClear, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "target":{
+                    "type":"object",
+                    "properties":{
+                        "kind":{"type":"string","enum":["plugin_param","device_macro","mod_param",
+                            "track_volume","track_pan","send_level","tempo","rack_chain_selector"]},
+                        "devicePath":{},
+                        "parameterIndex":{"type":"integer","minimum":-1},
+                        "modId":{"type":"integer","minimum":-1},
+                        "modParameterIndex":{"type":"integer","minimum":-1},
+                        "sendBusIndex":{"type":"integer","minimum":-1}
+                    },
+                    "required":["kind"],
+                    "additionalProperties":false
+                }
+            },
+            "required":["target"],"additionalProperties":false
+        })json"),
+        bindingsSchema);
+
+    const auto midiLearnSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "learning":{"type":"boolean"},
+            "target":{},
+            "name":{"type":"string"},
+            "label":{"type":"string"},
+            "revision":{"type":"integer"}
+        },
+        "required":["learning","target","name","label","revision"],
+        "additionalProperties":false
+    })json");
+    add("midiLearn.get",
+        "Read whether a target waits for a controller to move; the revision moves when a "
+        "binding was made",
+        OperationAccess::Read, &handlers::midiLearnGet, emptyObjectSchema(), midiLearnSchema);
+    add("midiLearn.begin",
+        "Arm a target: the next controller control that moves is bound to it, in place of "
+        "what was armed before",
+        OperationAccess::Control, &handlers::midiLearnBegin, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "target":{
+                    "type":"object",
+                    "properties":{
+                        "kind":{"type":"string","enum":["plugin_param","device_macro","mod_param",
+                            "track_volume","track_pan","send_level","tempo","rack_chain_selector"]},
+                        "devicePath":{},
+                        "parameterIndex":{"type":"integer","minimum":-1},
+                        "modId":{"type":"integer","minimum":-1},
+                        "modParameterIndex":{"type":"integer","minimum":-1},
+                        "sendBusIndex":{"type":"integer","minimum":-1}
+                    },
+                    "required":["kind"],
+                    "additionalProperties":false
+                },
+                "name":{"type":"string","maxLength":256}
+            },
+            "required":["target"],"additionalProperties":false
+        })json"),
+        midiLearnSchema);
+    add("midiLearn.cancel", "Stop waiting for a controller to move", OperationAccess::Control,
+        &handlers::midiLearnCancel, emptyObjectSchema(), midiLearnSchema);
+
+    // -----------------------------------------------------------------------
     // The transport bar and the ruler: metronome, count-in, punch region, markers.
     //
     // What a recording needs besides the record button, and the named places of a
@@ -6327,6 +6535,16 @@ OperationRegistry::OperationRegistry() {
         {"chat.clear", Scope::Edit},
         {"ai.updateSettings", Scope::Settings},
         {"ai.setEmbeddedModelLoaded", Scope::Settings},
+
+        // A controller and what its profile binds are the computer's; a learned
+        // binding is saved with the project.
+        {"controllers.add", Scope::Settings},
+        {"controllers.update", Scope::Settings},
+        {"controllers.remove", Scope::Settings},
+        {"bindings.remove", Scope::Edit},
+        {"bindings.clear", Scope::Edit},
+        {"midiLearn.begin", Scope::Edit},
+        {"midiLearn.cancel", Scope::Edit},
 
         // How a recording is made is the transport's; the named places of a song
         // are project content.

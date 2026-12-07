@@ -295,6 +295,18 @@ HandlerResult aiGetSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult aiUpdateSettings(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult aiSetEmbeddedModelLoaded(MagdaApi&, const juce::var&, const RequestContext&);
 
+// Hardware controllers, what their controls are bound to, and MIDI learn
+HandlerResult controllersList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllersAdd(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllersUpdate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllersRemove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult bindingsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult bindingsRemove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult bindingsClear(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiLearnGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiLearnBegin(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiLearnCancel(MagdaApi&, const juce::var&, const RequestContext&);
+
 // The transport bar and the ruler: metronome, count-in, punch region, markers
 HandlerResult metronomeGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult metronomeSet(MagdaApi&, const juce::var&, const RequestContext&);

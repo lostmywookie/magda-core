@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "../../audio/midi/MidiLearnSession.hpp"
 #include "Binding.hpp"
@@ -130,6 +131,14 @@ class MidiLearnCoordinator {
      * path, and the kind-specific identity fields (paramIndex / modId+modParamIndex).
      */
     bool isLearning(const ControlTarget& target) const;
+
+    /** What is waiting for a controller to move, if anything is. */
+    std::optional<ControlTarget> armedTarget() const;
+
+    /** The name the armed target was given ("Cutoff"); empty when nothing is armed. */
+    juce::String armedDisplayName() const {
+        return armed_ ? armedDisplayName_ : juce::String();
+    }
 
     /**
      * @brief Remove all bindings mapping to `target`.

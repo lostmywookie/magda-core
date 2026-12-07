@@ -21,6 +21,7 @@ class PluginApi;
 class DeviceApi;
 class SettingsApi;
 class ChatApi;
+class ControllersApi;
 class MediaApi;
 class TimelineApi;
 
@@ -57,6 +58,7 @@ class MagdaApi {
     virtual SettingsApi& settings() = 0;
     virtual MediaApi& media() = 0;
     virtual ChatApi& chat() = 0;
+    virtual ControllersApi& controllers() = 0;
     virtual TimelineApi& timeline() = 0;
 };
 

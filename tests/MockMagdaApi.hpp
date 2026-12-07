@@ -29,6 +29,7 @@
 #include "magda/daw/api/alias_api.hpp"
 #include "magda/daw/api/automation_api.hpp"
 #include "magda/daw/api/chat_api.hpp"
+#include "magda/daw/api/controllers_api.hpp"
 #include "magda/daw/api/clip_api.hpp"
 #include "magda/daw/api/device_api.hpp"
 #include "magda/daw/api/focused_api.hpp"
@@ -2551,9 +2552,91 @@ class MockChatApi : public ChatApi {
     }
 };
 
+/** Controllers and bindings held in plain lists; a learn stays armed until it is cancelled. */
+class MockControllersApi : public ControllersApi {
+  public:
+    ControllersView view;
+    BindingsView bound;
+    MidiLearnView learning;
+    /// What add and update answer instead of doing anything, when set.
+    juce::String problem;
+    std::vector<ControlTarget> cleared;
+
+    ControllersView controllers() override {
+        return view;
+    }
+    juce::String addController(const juce::String& profileId, const juce::String& inputPort,
+                               juce::String& newId) override {
+        if (problem.isNotEmpty())
+            return problem;
+        ControllerView row;
+        row.id = "c" + juce::String(static_cast<int>(view.controllers.size()) + 1);
+        row.name = profileId;
+        row.profileId = profileId;
+        row.inputPort = inputPort;
+        row.enabled = true;
+        view.controllers.push_back(row);
+        ++view.revision;
+        newId = row.id;
+        return {};
+    }
+    juce::String updateController(const juce::String& id,
+                                  const std::optional<juce::String>& inputPort,
+                                  const std::optional<bool>& enabled) override {
+        if (problem.isNotEmpty())
+            return problem;
+        for (auto& row : view.controllers) {
+            if (row.id != id)
+                continue;
+            if (inputPort)
+                row.inputPort = *inputPort;
+            if (enabled)
+                row.enabled = *enabled;
+            ++view.revision;
+            return {};
+        }
+        return "there is no controller " + id;
+    }
+    bool removeController(const juce::String& id) override {
+        const auto removed =
+            std::erase_if(view.controllers, [&](const auto& row) { return row.id == id; });
+        return removed > 0;
+    }
+    BindingsView bindings() override {
+        return bound;
+    }
+    bool removeBinding(const juce::String& id) override {
+        const auto removed =
+            std::erase_if(bound.bindings, [&](const auto& row) { return row.id == id; });
+        return removed > 0;
+    }
+    int clearBindings(const ControlTarget& target) override {
+        cleared.push_back(target);
+        const auto removed = std::erase_if(
+            bound.bindings, [&](const auto& row) { return row.target && *row.target == target; });
+        return static_cast<int>(removed);
+    }
+    MidiLearnView learn() override {
+        return learning;
+    }
+    void beginLearn(const ControlTarget& target, const juce::String& name) override {
+        learning.learning = true;
+        learning.target = target;
+        learning.name = name;
+    }
+    bool cancelLearn() override {
+        const bool was = learning.learning;
+        learning.learning = false;
+        learning.target.reset();
+        learning.name = {};
+        return was;
+    }
+};
+
 class MockMagdaApi : public MagdaApi {
   public:
     MockChatApi chat_;
+    MockControllersApi controllers_;
     MockSelectionApi selection_;
     StubAutomationApi automation_;
     StubAliasApi aliases_;
@@ -2622,6 +2705,9 @@ class MockMagdaApi : public MagdaApi {
     }
     ChatApi& chat() override {
         return chat_;
+    }
+    ControllersApi& controllers() override {
+        return controllers_;
     }
     TimelineApi& timeline() override {
         return timeline_;

@@ -608,6 +608,8 @@ std::optional<AutomationTarget> toAutomationTarget(const juce::var& json) {
 bool targetResolves(MagdaApi& api, const AutomationTarget& target) {
     if (target.isEditScoped())
         return true;
+    if (target.kind == ControlTarget::Kind::RackChainSelector)
+        return api.tracks().getRackByPath(target.devicePath) != nullptr;
     const auto trackId = target.devicePath.trackId;
     const auto* track = api.tracks().getTrack(trackId);
     if (trackId == INVALID_TRACK_ID || track == nullptr)
@@ -672,6 +674,14 @@ bool targetResolves(MagdaApi& api, const AutomationTarget& target) {
 }
 
 }  // namespace
+
+std::optional<ControlTarget> controlTargetFromJson(const juce::var& json) {
+    return toAutomationTarget(json);
+}
+
+bool controlTargetResolves(MagdaApi& api, const ControlTarget& target) {
+    return targetResolves(api, target);
+}
 
 // ===========================================================================
 // System

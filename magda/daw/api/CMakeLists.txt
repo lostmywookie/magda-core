@@ -15,6 +15,7 @@ target_sources(magda_daw PRIVATE
     plugin_api_live.cpp
     settings_api_live.cpp
     media_api_live.cpp
+    controllers_api_live.cpp
     device_api_live.cpp
     groove_api_live.cpp
     osc_command_sink_live.cpp
@@ -27,6 +28,7 @@ target_sources(magda_daw PRIVATE
     remote_sidechain_handlers.cpp
     remote_settings_handlers.cpp
     remote_chat_handlers.cpp
+    remote_controller_handlers.cpp
     remote_media_handlers.cpp
     remote_timeline_handlers.cpp
     remote_arrange_handlers.cpp
@@ -80,6 +82,8 @@ target_sources(magda_daw PRIVATE
     settings_api_live.hpp
     chat_api.hpp
     chat_api_live.hpp
+    controllers_api.hpp
+    controllers_api_live.hpp
     media_api.hpp
     media_api_live.hpp
     timeline_api.hpp

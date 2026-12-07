@@ -5,8 +5,10 @@
 
 #include <juce_core/juce_core.h>
 
+#include <optional>
 #include <vector>
 
+#include "../core/ControlTarget.hpp"
 #include "remote_api.hpp"
 
 /**
@@ -17,6 +19,10 @@
  * declared type. The readers are for optional fields, where absent and null both mean "not
  * supplied": JUCE parses a JSON null to a void var.
  */
+
+namespace magda {
+class MagdaApi;
+}
 
 namespace magda::remote::handlers {
 
@@ -42,6 +48,17 @@ inline juce::var toJsonArray(const std::vector<juce::var>& items) {
         array.add(item);
     return array;
 }
+
+/**
+ * @brief A control target (what an automation lane or a controller drives) from its wire form.
+ *
+ * Nothing when the kind is unknown, the path does not parse, or the fields the kind needs
+ * are missing. Defined in remote_handlers.cpp.
+ */
+std::optional<ControlTarget> controlTargetFromJson(const juce::var& json);
+
+/// Whether every model object the target names still exists (remote_handlers.cpp).
+bool controlTargetResolves(MagdaApi& api, const ControlTarget& target);
 
 inline HandlerResult notFound(const juce::String& what, int id) {
     return HandlerResult::fail(ErrorCode::NotFound, what + " " + juce::String(id) + " not found");
