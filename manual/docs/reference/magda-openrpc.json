@@ -64195,6 +64195,1214 @@
       "x-transport-scoped": false
     },
     {
+      "name": "controllerScripts.list",
+      "summary": "List the controller scripts: the user's own and the factory ones switched on, which one runs, each one's MIDI ports, the factory scripts on offer, the user's scripts folder, why the last load failed (error), and the MIDI ports that are there",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.activate",
+      "summary": "Run a listed script in place of the one that runs; one that does not load is refused with its error and nothing runs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.deactivate",
+      "summary": "Stop the script that runs",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.reload",
+      "summary": "Read the running script's file again; with none running, the one that ran last, or the first of the list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.setPorts",
+      "summary": "Give a script the MIDI output it writes to and the input it alone listens to, by identifier (empty for none); a port left out keeps its value. A running script is loaded again",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        {
+          "name": "midiOutputPort",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        },
+        {
+          "name": "dawInputPort",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.import",
+      "summary": "Keep a .lua file at an absolute path among the user's scripts, under its own name; one of that name is replaced only with overwrite",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        {
+          "name": "overwrite",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.setFactoryEnabled",
+      "summary": "List a factory script from offered, or take it off the list; one that runs stops",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        {
+          "name": "enabled",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllerScripts.remove",
+      "summary": "Move one of the user's own scripts to the bin; one that runs stops. A factory script is switched off instead",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "factory": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "midiOutputPort": {
+                    "type": "string"
+                  },
+                  "dawInputPort": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "factory",
+                  "active",
+                  "midiOutputPort",
+                  "dawInputPort"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "active": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scripts",
+            "offered",
+            "folder",
+            "active",
+            "error",
+            "inputs",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
       "name": "clients.list",
       "summary": "List the clients MAGDA remembers or has connected: what each may do (scopes), what the user declined for it, its open connections, and the requests that were refused and wait for an answer; self is the caller's own name and scopes every scope there is",
       "paramStructure": "by-name",

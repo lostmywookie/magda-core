@@ -305,6 +305,15 @@ HandlerResult controllersAdd(MagdaApi&, const juce::var&, const RequestContext&)
 HandlerResult controllersUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersImportProfile(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsActivate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsDeactivate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsReload(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsSetPorts(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsImport(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllerScriptsSetFactoryEnabled(MagdaApi&, const juce::var&,
+                                                 const RequestContext&);
+HandlerResult controllerScriptsRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clientsList(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clientsSetScopes(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult clientsForget(MagdaApi&, const juce::var&, const RequestContext&);

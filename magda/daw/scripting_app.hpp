@@ -41,6 +41,12 @@ void unloadLuaScript();
 /** Filename of the currently active Lua script, or empty if none. */
 juce::String activeLuaScriptName();
 
+/** Why the last load failed; empty after one that worked. The log has it too. */
+juce::String lastLuaScriptError();
+
+/** List a factory script, or take it off the list (Config::enabledFactoryLuaScripts). */
+void setFactoryLuaScriptEnabled(const juce::String& scriptName, bool enabled);
+
 /** Persisted MIDI assignment for a script filename. */
 LuaScriptPorts luaScriptPorts(const juce::String& scriptName);
 

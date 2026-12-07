@@ -219,6 +219,63 @@ juce::var learnJson(MagdaApi& api, const MidiLearnView& view) {
     return juce::var(object);
 }
 
+juce::var portsJson(const std::vector<ControllerPortView>& ports) {
+    std::vector<juce::var> items;
+    for (const auto& port : ports) {
+        auto* item = new juce::DynamicObject();
+        item->setProperty("id", port.id);
+        item->setProperty("name", port.name);
+        items.emplace_back(item);
+    }
+    return toJsonArray(items);
+}
+
+juce::var scriptsJson(const ControllerScriptsView& view) {
+    std::vector<juce::var> scripts;
+    for (const auto& script : view.scripts) {
+        auto* item = new juce::DynamicObject();
+        item->setProperty("name", script.name);
+        item->setProperty("factory", script.factory);
+        item->setProperty("active", script.active);
+        item->setProperty("midiOutputPort", script.midiOutputPort);
+        item->setProperty("dawInputPort", script.dawInputPort);
+        scripts.emplace_back(item);
+    }
+    auto* object = new juce::DynamicObject();
+    object->setProperty("available", view.available);
+    object->setProperty("scripts", toJsonArray(scripts));
+    object->setProperty("offered", juce::var(view.offered));
+    object->setProperty("folder", view.folder);
+    object->setProperty("active", view.active);
+    object->setProperty("error", view.error);
+    object->setProperty("inputs", portsJson(view.inputs));
+    object->setProperty("outputs", portsJson(view.outputs));
+    return juce::var(object);
+}
+
+/// The answer to a change of the scripts: the list, or why nothing changed.
+HandlerResult scriptAnswer(MagdaApi& api, const ScriptChange& change) {
+    switch (change.status) {
+        case ScriptChange::Status::Unavailable:
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       "this MAGDA runs no controller scripts");
+        case ScriptChange::Status::NotFound:
+            return HandlerResult::fail(ErrorCode::NotFound, change.message);
+        case ScriptChange::Status::Invalid:
+            return HandlerResult::fail(ErrorCode::ValidationFailed, change.message);
+        case ScriptChange::Status::Exists:
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       change.message + "; explicitly allow overwrite");
+        case ScriptChange::Status::Failed:
+            return HandlerResult::fail(ErrorCode::InternalError, change.message);
+        case ScriptChange::Status::Unchanged:
+            return HandlerResult::unchanged(scriptsJson(api.controllers().scripts()));
+        case ScriptChange::Status::Done:
+            break;
+    }
+    return HandlerResult::ok(scriptsJson(api.controllers().scripts()));
+}
+
 /// The target of a request, or why it will not do.
 std::optional<ControlTarget> readTarget(MagdaApi& api, const juce::var& input,
                                         std::optional<HandlerResult>& refusal) {
@@ -322,6 +379,57 @@ HandlerResult controllersImportProfile(MagdaApi& api, const juce::var& input,
     auto result = controllersJson(controllers.controllers());
     result.getDynamicObject()->setProperty("profileId", imported.profileId);
     return HandlerResult::ok(result);
+}
+
+HandlerResult controllerScriptsList(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return HandlerResult::ok(scriptsJson(api.controllers().scripts()));
+}
+
+HandlerResult controllerScriptsActivate(MagdaApi& api, const juce::var& input,
+                                        const RequestContext&) {
+    return scriptAnswer(api, api.controllers().activateScript(input["name"].toString()));
+}
+
+HandlerResult controllerScriptsDeactivate(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return scriptAnswer(api, api.controllers().deactivateScript());
+}
+
+HandlerResult controllerScriptsReload(MagdaApi& api, const juce::var&, const RequestContext&) {
+    return scriptAnswer(api, api.controllers().reloadScript());
+}
+
+HandlerResult controllerScriptsSetPorts(MagdaApi& api, const juce::var& input,
+                                        const RequestContext&) {
+    std::optional<juce::String> output;
+    if (has(input, "midiOutputPort"))
+        output = input["midiOutputPort"].toString();
+    std::optional<juce::String> inputPort;
+    if (has(input, "dawInputPort"))
+        inputPort = input["dawInputPort"].toString();
+    if (!output && !inputPort)
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "there is nothing to change");
+    return scriptAnswer(
+        api, api.controllers().setScriptPorts(input["name"].toString(), output, inputPort));
+}
+
+HandlerResult controllerScriptsImport(MagdaApi& api, const juce::var& input,
+                                      const RequestContext&) {
+    const auto path = input["path"].toString();
+    if (!juce::File::isAbsolutePath(path))
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "the path is not absolute");
+    return scriptAnswer(
+        api, api.controllers().importScript(juce::File(path), readBool(input, "overwrite")));
+}
+
+HandlerResult controllerScriptsSetFactoryEnabled(MagdaApi& api, const juce::var& input,
+                                                 const RequestContext&) {
+    return scriptAnswer(api, api.controllers().setFactoryScriptEnabled(
+                                 input["name"].toString(), readBool(input, "enabled")));
+}
+
+HandlerResult controllerScriptsRemove(MagdaApi& api, const juce::var& input,
+                                      const RequestContext&) {
+    return scriptAnswer(api, api.controllers().removeScript(input["name"].toString()));
 }
 
 HandlerResult bindingsList(MagdaApi& api, const juce::var&, const RequestContext&) {

@@ -42,6 +42,17 @@ class ControllersApiLive : public ControllersApi,
     BindingUpdateStatus updateBinding(const juce::String& id, const BindingEdit& edit) override;
     int clearBindings(const ControlTarget& target) override;
 
+    ControllerScriptsView scripts() override;
+    ScriptChange activateScript(const juce::String& name) override;
+    ScriptChange deactivateScript() override;
+    ScriptChange reloadScript() override;
+    ScriptChange setScriptPorts(const juce::String& name,
+                                const std::optional<juce::String>& midiOutputPort,
+                                const std::optional<juce::String>& dawInputPort) override;
+    ScriptChange importScript(const juce::File& file, bool overwrite) override;
+    ScriptChange setFactoryScriptEnabled(const juce::String& name, bool enabled) override;
+    ScriptChange removeScript(const juce::String& name) override;
+
     MidiLearnView learn() override;
     void beginLearn(const ControlTarget& target, const juce::String& name) override;
     bool cancelLearn() override;
@@ -66,6 +77,41 @@ class ControllersApiLive : public ControllersApi,
         inputs_ = std::move(inputs);
     }
 
+    /**
+     * @brief The application's script engine, which this library does not link.
+     *
+     * The application owns the Lua controller and fills these with the functions its own
+     * Lua page calls (scripting_app.hpp). Left empty, scripts are unavailable.
+     */
+    struct ScriptHooks {
+        /// The user's scripts and the factory ones that are switched on.
+        std::function<std::vector<juce::File>()> listed;
+        /// Factory scripts that are not switched on.
+        std::function<std::vector<juce::File>()> offered;
+        std::function<bool(const juce::File&)> isFactory;
+        std::function<juce::File()> folder;
+        std::function<juce::String()> active;
+        std::function<juce::String()> lastError;
+        std::function<bool(const juce::File&)> load;
+        std::function<void()> unload;
+        std::function<bool()> reload;
+        /// A script's MIDI output and its own input, by identifier.
+        std::function<std::pair<juce::String, juce::String>(const juce::String&)> ports;
+        /// Keeps them, and loads the script again if it runs.
+        std::function<void(const juce::String&, const juce::String&, const juce::String&)> setPorts;
+        std::function<void(const juce::String&, bool)> setFactoryEnabled;
+        /// Takes a file away for good, or as near as the platform has it.
+        std::function<bool(const juce::File&)> discard;
+    };
+    void setScriptHooks(ScriptHooks hooks) {
+        scripts_ = std::move(hooks);
+    }
+
+    /// Replace which MIDI outputs are there (a test has none of its own).
+    void setOutputs(std::function<juce::Array<juce::MidiDeviceInfo>()> outputs) {
+        outputs_ = std::move(outputs);
+    }
+
     /// Replace where an imported profile is kept (a test keeps out of the user's folder).
     void setProfilesFolder(juce::File folder) {
         profilesFolder_ = std::move(folder);
@@ -83,6 +129,8 @@ class ControllersApiLive : public ControllersApi,
 
     juce::Array<juce::MidiDeviceInfo> liveInputs() const;
     juce::File profilesFolder() const;
+    juce::Array<juce::MidiDeviceInfo> liveOutputs() const;
+    std::optional<juce::File> listedScript(const juce::String& name) const;
     void persist() const;
     void projectChanged() const;
 
@@ -90,6 +138,8 @@ class ControllersApiLive : public ControllersApi,
     std::function<void()> projectChanged_;
     std::function<juce::Array<juce::MidiDeviceInfo>()> inputs_;
     juce::File profilesFolder_;
+    std::function<juce::Array<juce::MidiDeviceInfo>()> outputs_;
+    ScriptHooks scripts_;
     std::int64_t revision_ = 1;
 };
 

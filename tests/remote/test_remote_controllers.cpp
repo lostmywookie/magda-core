@@ -322,6 +322,94 @@ TEST_CASE("controllers.importProfile keeps a profile file", "[remote][controller
           ErrorCode::NotFound);
 }
 
+TEST_CASE("controllerScripts lists the scripts and passes changes on", "[remote][controllers]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    auto& scripts = api.controllers_.scriptsView;
+
+    // A MAGDA with no script engine says so and refuses the rest.
+    const auto none = run(service, "controllerScripts.list", emptyInput());
+    REQUIRE(none.ok);
+    REQUIRE(matchesSchema(none, "controllerScripts.list"));
+    CHECK_FALSE(static_cast<bool>(none.result["available"]));
+    api.controllers_.scriptAnswer = {ScriptChange::Status::Unavailable, {}};
+    CHECK(run(service, "controllerScripts.reload", emptyInput()).error.code ==
+          ErrorCode::Conflict);
+
+    scripts.available = true;
+    scripts.scripts = {{"launchkey.lua", true, false, "out-1", ""},
+                       {"my-surface.lua", false, false, "", "in-2"}};
+    scripts.offered.add("apc.lua");
+    scripts.folder = "C:/Data/Scripts/Controllers";
+    scripts.error = "my-surface.lua:3: unexpected symbol";
+    scripts.inputs = {{"in-2", "Surface"}};
+    scripts.outputs = {{"out-1", "Launchkey"}};
+    api.controllers_.scriptAnswer = {ScriptChange::Status::Done, {}};
+
+    const auto listed = run(service, "controllerScripts.list", emptyInput());
+    REQUIRE(listed.ok);
+    REQUIRE(matchesSchema(listed, "controllerScripts.list"));
+    REQUIRE(count(listed, "scripts") == 2);
+    CHECK(static_cast<bool>(listed.result["scripts"][0]["factory"]));
+    CHECK(listed.result["scripts"][0]["midiOutputPort"].toString() == "out-1");
+    CHECK(listed.result["scripts"][1]["dawInputPort"].toString() == "in-2");
+    CHECK(listed.result["offered"][0].toString() == "apc.lua");
+    CHECK(listed.result["error"].toString().contains("unexpected symbol"));
+    CHECK(listed.result["outputs"][0]["name"].toString() == "Launchkey");
+
+    const auto activated =
+        run(service, "controllerScripts.activate", object({{"name", "my-surface.lua"}}));
+    REQUIRE(activated.ok);
+    REQUIRE(matchesSchema(activated, "controllerScripts.activate"));
+    CHECK(activated.result["active"].toString() == "my-surface.lua");
+    CHECK(static_cast<bool>(activated.result["scripts"][1]["active"]));
+    REQUIRE(run(service, "controllerScripts.deactivate", emptyInput()).ok);
+    REQUIRE(run(service, "controllerScripts.reload", emptyInput()).ok);
+
+    // One port: the other is left as it is. None at all is no request.
+    REQUIRE(run(service, "controllerScripts.setPorts",
+                object({{"name", "my-surface.lua"}, {"midiOutputPort", "out-1"}}))
+                .ok);
+    REQUIRE(run(service, "controllerScripts.setPorts",
+                object({{"name", "my-surface.lua"}, {"midiOutputPort", ""}, {"dawInputPort", ""}}))
+                .ok);
+    CHECK(run(service, "controllerScripts.setPorts", object({{"name", "my-surface.lua"}}))
+              .error.code == ErrorCode::ValidationFailed);
+
+    const auto path = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("new-surface.lua")
+                          .getFullPathName();
+    REQUIRE(run(service, "controllerScripts.import", object({{"path", path}})).ok);
+    REQUIRE(run(service, "controllerScripts.import",
+                object({{"path", path}, {"overwrite", true}}))
+                .ok);
+    CHECK(run(service, "controllerScripts.import", object({{"path", "new-surface.lua"}}))
+              .error.code == ErrorCode::ValidationFailed);
+    REQUIRE(run(service, "controllerScripts.setFactoryEnabled",
+                object({{"name", "apc.lua"}, {"enabled", true}}))
+                .ok);
+    REQUIRE(run(service, "controllerScripts.remove", object({{"name", "my-surface.lua"}})).ok);
+    CHECK(api.controllers_.scriptCalls ==
+          juce::StringArray{"reload", "activate my-surface.lua", "deactivate", "reload",
+                            "ports my-surface.lua out=out-1 in=(kept)",
+                            "ports my-surface.lua out= in=", "import new-surface.lua",
+                            "import new-surface.lua overwrite", "enable apc.lua",
+                            "remove my-surface.lua"});
+
+    // What did not happen is said in the client's terms.
+    const auto answers = [&](ScriptChange::Status status) {
+        api.controllers_.scriptAnswer = {status, "why"};
+        return run(service, "controllerScripts.activate", object({{"name", "x.lua"}}));
+    };
+    CHECK(answers(ScriptChange::Status::NotFound).error.code == ErrorCode::NotFound);
+    CHECK(answers(ScriptChange::Status::Invalid).error.code == ErrorCode::ValidationFailed);
+    CHECK(answers(ScriptChange::Status::Invalid).error.message == "why");
+    CHECK(answers(ScriptChange::Status::Exists).error.code == ErrorCode::Conflict);
+    CHECK(answers(ScriptChange::Status::Failed).error.code == ErrorCode::InternalError);
+    CHECK(answers(ScriptChange::Status::Unchanged).ok);
+}
+
 TEST_CASE("midiLearn arms a target and lets it go", "[remote][controllers]") {
     const MessageThreadRelaxation relaxation;
     MockMagdaApi api;
@@ -407,7 +495,10 @@ TEST_CASE("controllers are settings, learned bindings are edits", "[remote][cont
 
     RequestContext reader;
     reader.scopes = ScopeSet{Scope::Read};
-    for (const auto* operation : {"controllers.list", "bindings.list", "midiLearn.get"})
+    REQUIRE(run(service, "controllerScripts.activate", object({{"name", "a.lua"}}), reader)
+                .error.code == ErrorCode::PermissionDenied);
+    for (const auto* operation :
+         {"controllers.list", "bindings.list", "midiLearn.get", "controllerScripts.list"})
         REQUIRE(run(service, operation, emptyInput(), reader).ok);
     REQUIRE(run(service, "controllers.add", object({{"profileId", "p"}}), reader).error.code ==
             ErrorCode::PermissionDenied);
@@ -438,6 +529,9 @@ TEST_CASE("controllers are settings, learned bindings are edits", "[remote][cont
     REQUIRE(run(service, "controllers.add", object({{"profileId", "p"}}), settings).ok);
     REQUIRE(run(service, "controllers.importProfile", object({{"path", "C:/p.json"}}), settings)
                 .ok);
+    REQUIRE(run(service, "controllerScripts.activate", object({{"name", "a.lua"}}), settings).ok);
+    REQUIRE(run(service, "controllerScripts.remove", object({{"name", "a.lua"}}), editor)
+                .error.code == ErrorCode::PermissionDenied);
     REQUIRE(run(service, "controllers.update", object({{"id", "c1"}, {"enabled", false}}),
                 settings)
                 .ok);

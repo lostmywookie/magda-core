@@ -94,6 +94,11 @@ class MagdaApiLive : public MagdaApi {
         chat_.setHooks(std::move(hooks));
     }
 
+    /** Wire the controller scripts: the application owns the script engine. */
+    void setControllerScriptHooks(ControllersApiLive::ScriptHooks hooks) {
+        controllers_.setScriptHooks(std::move(hooks));
+    }
+
     /** Wire the metronome, punch region and markers to the application's timeline. */
     void setTimelineHooks(TimelineApiLive::Hooks hooks) {
         timeline_.setHooks(std::move(hooks));

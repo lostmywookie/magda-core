@@ -4,6 +4,7 @@
 #include "controllers_api_live.hpp"
 
 #include <algorithm>
+#include <tuple>
 
 #include "../core/Config.hpp"
 #include "../core/StringTable.hpp"
@@ -509,6 +510,188 @@ int ControllersApiLive::clearBindings(const ControlTarget& target) {
     if (BindingRegistry::getInstance().bindings(BindingScope::Global).size() != globalBefore)
         persist();
     return removed;
+}
+
+// ---------------------------------------------------------------------------
+// Controller scripts
+// ---------------------------------------------------------------------------
+
+namespace {
+
+ScriptChange scriptChange(ScriptChange::Status status, const juce::String& message = {}) {
+    return {status, message};
+}
+
+bool hasPort(const juce::Array<juce::MidiDeviceInfo>& ports, const juce::String& id) {
+    for (const auto& port : ports)
+        if (port.identifier == id)
+            return true;
+    return false;
+}
+
+}  // namespace
+
+juce::Array<juce::MidiDeviceInfo> ControllersApiLive::liveOutputs() const {
+    return outputs_ ? outputs_() : juce::MidiOutput::getAvailableDevices();
+}
+
+std::optional<juce::File> ControllersApiLive::listedScript(const juce::String& name) const {
+    if (name.isEmpty() || !scripts_.listed)
+        return std::nullopt;
+    for (const auto& file : scripts_.listed())
+        if (file.getFileName() == name)
+            return file;
+    return std::nullopt;
+}
+
+ControllerScriptsView ControllersApiLive::scripts() {
+    ControllerScriptsView view;
+    if (!scripts_.listed)
+        return view;
+
+    view.available = true;
+    view.active = scripts_.active ? scripts_.active() : juce::String();
+    view.error = scripts_.lastError ? scripts_.lastError() : juce::String();
+    view.folder = scripts_.folder ? scripts_.folder().getFullPathName() : juce::String();
+    for (const auto& file : scripts_.listed()) {
+        ControllerScriptView row;
+        row.name = file.getFileName();
+        row.factory = scripts_.isFactory && scripts_.isFactory(file);
+        row.active = row.name == view.active;
+        if (scripts_.ports)
+            std::tie(row.midiOutputPort, row.dawInputPort) = scripts_.ports(row.name);
+        view.scripts.push_back(std::move(row));
+    }
+    if (scripts_.offered)
+        for (const auto& file : scripts_.offered())
+            view.offered.add(file.getFileName());
+    for (const auto& input : liveInputs())
+        view.inputs.push_back({input.identifier, input.name});
+    for (const auto& output : liveOutputs())
+        view.outputs.push_back({output.identifier, output.name});
+    return view;
+}
+
+ScriptChange ControllersApiLive::activateScript(const juce::String& name) {
+    if (!scripts_.listed || !scripts_.load)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    const auto file = listedScript(name);
+    if (!file)
+        return scriptChange(ScriptChange::Status::NotFound, "there is no script " + name);
+    if (scripts_.active && scripts_.active() == name)
+        return scriptChange(ScriptChange::Status::Unchanged);
+    if (!scripts_.load(*file))
+        return scriptChange(ScriptChange::Status::Invalid,
+                            name + " did not load: " +
+                                (scripts_.lastError ? scripts_.lastError() : juce::String()));
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::deactivateScript() {
+    if (!scripts_.active || !scripts_.unload)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    if (scripts_.active().isEmpty())
+        return scriptChange(ScriptChange::Status::Unchanged);
+    scripts_.unload();
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::reloadScript() {
+    if (!scripts_.listed || !scripts_.reload)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    if (scripts_.listed().empty())
+        return scriptChange(ScriptChange::Status::Unchanged);
+    if (!scripts_.reload())
+        return scriptChange(ScriptChange::Status::Invalid,
+                            "the script did not load: " +
+                                (scripts_.lastError ? scripts_.lastError() : juce::String()));
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::setScriptPorts(const juce::String& name,
+                                                const std::optional<juce::String>& midiOutputPort,
+                                                const std::optional<juce::String>& dawInputPort) {
+    if (!scripts_.ports || !scripts_.setPorts)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    if (!listedScript(name))
+        return scriptChange(ScriptChange::Status::NotFound, "there is no script " + name);
+    if (midiOutputPort && midiOutputPort->isNotEmpty() && !hasPort(liveOutputs(), *midiOutputPort))
+        return scriptChange(ScriptChange::Status::Invalid,
+                            "there is no MIDI output " + *midiOutputPort);
+    if (dawInputPort && dawInputPort->isNotEmpty() && !hasPort(liveInputs(), *dawInputPort))
+        return scriptChange(ScriptChange::Status::Invalid,
+                            "there is no MIDI input " + *dawInputPort);
+
+    const auto before = scripts_.ports(name);
+    const auto output = midiOutputPort.value_or(before.first);
+    const auto input = dawInputPort.value_or(before.second);
+    if (output == before.first && input == before.second)
+        return scriptChange(ScriptChange::Status::Unchanged);
+    scripts_.setPorts(name, output, input);
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::importScript(const juce::File& file, bool overwrite) {
+    if (!scripts_.folder)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    if (!file.existsAsFile())
+        return scriptChange(ScriptChange::Status::NotFound,
+                            "there is no file " + file.getFullPathName());
+    if (!file.hasFileExtension("lua"))
+        return scriptChange(ScriptChange::Status::Invalid, "a controller script is a .lua file");
+
+    const auto folder = scripts_.folder();
+    if (!folder.isDirectory())
+        return scriptChange(ScriptChange::Status::Failed, "the scripts folder is not there");
+    const auto destination = folder.getChildFile(file.getFileName());
+    if (destination == file)
+        return scriptChange(ScriptChange::Status::Unchanged);
+    if (destination.existsAsFile() && !overwrite)
+        return scriptChange(ScriptChange::Status::Exists,
+                            "there is a script " + file.getFileName() + " already");
+    if (!file.copyFileTo(destination))
+        return scriptChange(ScriptChange::Status::Failed,
+                            "the file could not be copied to " + destination.getFullPathName());
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::setFactoryScriptEnabled(const juce::String& name, bool enabled) {
+    if (!scripts_.listed || !scripts_.offered || !scripts_.setFactoryEnabled || !scripts_.isFactory)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    const auto offered = [&] {
+        for (const auto& file : scripts_.offered())
+            if (file.getFileName() == name)
+                return true;
+        return false;
+    }();
+    const auto listed = listedScript(name);
+    const bool on = listed && scripts_.isFactory(*listed);
+    if (!offered && !on)
+        return scriptChange(ScriptChange::Status::NotFound, "there is no factory script " + name);
+    if (enabled == on)
+        return scriptChange(ScriptChange::Status::Unchanged);
+
+    scripts_.setFactoryEnabled(name, enabled);
+    // One that runs stops with its listing, as on the Lua page.
+    if (!enabled && scripts_.active && scripts_.unload && scripts_.active() == name)
+        scripts_.unload();
+    return scriptChange(ScriptChange::Status::Done);
+}
+
+ScriptChange ControllersApiLive::removeScript(const juce::String& name) {
+    if (!scripts_.listed || !scripts_.isFactory || !scripts_.discard)
+        return scriptChange(ScriptChange::Status::Unavailable);
+    const auto file = listedScript(name);
+    if (!file)
+        return scriptChange(ScriptChange::Status::NotFound, "there is no script " + name);
+    if (scripts_.isFactory(*file))
+        return scriptChange(ScriptChange::Status::Invalid,
+                            "a factory script is switched off, not removed");
+    if (scripts_.active && scripts_.unload && scripts_.active() == name)
+        scripts_.unload();
+    if (!scripts_.discard(*file))
+        return scriptChange(ScriptChange::Status::Failed, name + " could not be removed");
+    return scriptChange(ScriptChange::Status::Done);
 }
 
 // ---------------------------------------------------------------------------

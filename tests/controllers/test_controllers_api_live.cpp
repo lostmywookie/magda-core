@@ -333,6 +333,246 @@ TEST_CASE("a profile file is kept among the user's own", "[controllers][controll
     REQUIRE(api.importProfile(destination, false).status == ProfileImport::Status::Imported);
 }
 
+namespace {
+
+/// The application's script engine, as far as the API asks it: files, and what was done.
+struct ScriptEngine {
+    juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("magda-scripts-" + juce::Uuid().toString());
+    juce::File user = root.getChildFile("user");
+    juce::File factory = root.getChildFile("factory");
+    std::set<juce::String> enabled;
+    std::map<juce::String, std::pair<juce::String, juce::String>> ports;
+    juce::String active;
+    juce::String error;
+    juce::StringArray log;
+
+    ScriptEngine() {
+        user.createDirectory();
+        factory.createDirectory();
+    }
+    ~ScriptEngine() {
+        root.deleteRecursively();
+    }
+
+    juce::File script(const juce::File& folder, const juce::String& name,
+                      const juce::String& text = "-- a surface") const {
+        const auto file = folder.getChildFile(name);
+        file.replaceWithText(text);
+        return file;
+    }
+
+    /// A script that says "broken" does not load.
+    bool load(const juce::File& file) {
+        log.add("load " + file.getFileName());
+        if (file.loadFileAsString().contains("broken")) {
+            active = {};
+            error = file.getFileName() + ":1: broken";
+            return false;
+        }
+        active = file.getFileName();
+        error = {};
+        return true;
+    }
+
+    ControllersApiLive::ScriptHooks hooks() {
+        ControllersApiLive::ScriptHooks hooks;
+        hooks.listed = [this] {
+            std::vector<juce::File> files;
+            for (const auto& file : user.findChildFiles(juce::File::findFiles, false, "*.lua"))
+                files.push_back(file);
+            for (const auto& file : factory.findChildFiles(juce::File::findFiles, false, "*.lua"))
+                if (enabled.contains(file.getFileName()))
+                    files.push_back(file);
+            std::ranges::sort(files, {}, [](const juce::File& file) { return file.getFileName(); });
+            return files;
+        };
+        hooks.offered = [this] {
+            std::vector<juce::File> files;
+            for (const auto& file : factory.findChildFiles(juce::File::findFiles, false, "*.lua"))
+                if (!enabled.contains(file.getFileName()))
+                    files.push_back(file);
+            return files;
+        };
+        hooks.isFactory = [this](const juce::File& file) { return file.isAChildOf(factory); };
+        hooks.folder = [this] { return user; };
+        hooks.active = [this] { return active; };
+        hooks.lastError = [this] { return error; };
+        hooks.load = [this](const juce::File& file) { return load(file); };
+        hooks.unload = [this] {
+            log.add("unload");
+            active = {};
+        };
+        hooks.reload = [this] {
+            log.add("reload");
+            return true;
+        };
+        hooks.ports = [this](const juce::String& name) { return ports[name]; };
+        hooks.setPorts = [this](const juce::String& name, const juce::String& output,
+                                const juce::String& input) {
+            log.add("ports " + name + " " + output + "|" + input);
+            ports[name] = {output, input};
+        };
+        hooks.setFactoryEnabled = [this](const juce::String& name, bool on) {
+            if (on)
+                enabled.insert(name);
+            else
+                enabled.erase(name);
+        };
+        hooks.discard = [this](const juce::File& file) {
+            log.add("discard " + file.getFileName());
+            return file.deleteFile();
+        };
+        return hooks;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("controller scripts are listed, run and kept through the application's engine",
+          "[controllers][controllers_api]") {
+    Controllers fixture;
+    auto& api = fixture.api;
+    using Status = ScriptChange::Status;
+
+    // With no engine there is nothing to list and nothing to do.
+    REQUIRE_FALSE(api.scripts().available);
+    REQUIRE(api.activateScript("mine.lua").status == Status::Unavailable);
+    REQUIRE(api.deactivateScript().status == Status::Unavailable);
+    REQUIRE(api.reloadScript().status == Status::Unavailable);
+    REQUIRE(api.setScriptPorts("mine.lua", juce::String("out-1"), std::nullopt).status ==
+            Status::Unavailable);
+    REQUIRE(api.importScript(juce::File(), false).status == Status::Unavailable);
+    REQUIRE(api.setFactoryScriptEnabled("apc.lua", true).status == Status::Unavailable);
+    REQUIRE(api.removeScript("mine.lua").status == Status::Unavailable);
+
+    ScriptEngine engine;
+    api.setScriptHooks(engine.hooks());
+    api.setOutputs([] {
+        juce::Array<juce::MidiDeviceInfo> outputs;
+        outputs.add({"Launchkey DAW", "out-1"});
+        return outputs;
+    });
+    engine.script(engine.user, "mine.lua");
+    engine.script(engine.user, "wrong.lua", "broken");
+    engine.script(engine.factory, "apc.lua");
+    engine.script(engine.factory, "launchkey.lua");
+    engine.enabled.insert("launchkey.lua");
+    engine.ports["launchkey.lua"] = {"out-1", "in-1"};
+
+    SECTION("the list says what there is") {
+        const auto view = api.scripts();
+        REQUIRE(view.available);
+        REQUIRE(view.folder == engine.user.getFullPathName());
+        REQUIRE(view.scripts.size() == 3);
+        REQUIRE(view.scripts[0].name == "launchkey.lua");
+        REQUIRE(view.scripts[0].factory);
+        REQUIRE(view.scripts[0].midiOutputPort == "out-1");
+        REQUIRE(view.scripts[0].dawInputPort == "in-1");
+        REQUIRE(view.scripts[1].name == "mine.lua");
+        REQUIRE_FALSE(view.scripts[1].factory);
+        REQUIRE(view.offered == juce::StringArray{"apc.lua"});
+        REQUIRE(view.active.isEmpty());
+        REQUIRE(view.inputs.size() == 2);
+        REQUIRE(view.outputs.size() == 1);
+        REQUIRE(view.outputs[0].id == "out-1");
+    }
+
+    SECTION("one script runs at a time, and one that does not load says why") {
+        REQUIRE(api.activateScript("nothing.lua").status == Status::NotFound);
+        REQUIRE(api.activateScript("apc.lua").status == Status::NotFound);  // not switched on
+        REQUIRE(api.activateScript("mine.lua").status == Status::Done);
+        REQUIRE(api.scripts().active == "mine.lua");
+        REQUIRE(api.scripts().scripts[1].active);
+        REQUIRE(api.activateScript("mine.lua").status == Status::Unchanged);
+        REQUIRE(api.reloadScript().status == Status::Done);
+
+        const auto refused = api.activateScript("wrong.lua");
+        REQUIRE(refused.status == Status::Invalid);
+        REQUIRE(refused.message.contains("wrong.lua:1: broken"));
+        REQUIRE(api.scripts().error == "wrong.lua:1: broken");
+
+        REQUIRE(api.activateScript("launchkey.lua").status == Status::Done);
+        REQUIRE(api.deactivateScript().status == Status::Done);
+        REQUIRE(api.deactivateScript().status == Status::Unchanged);
+        REQUIRE(engine.log == juce::StringArray{"load mine.lua", "reload", "load wrong.lua",
+                                                "load launchkey.lua", "unload"});
+    }
+
+    SECTION("a script's ports are ones that are there") {
+        REQUIRE(api.setScriptPorts("nothing.lua", juce::String("out-1"), std::nullopt).status ==
+                Status::NotFound);
+        REQUIRE(api.setScriptPorts("mine.lua", juce::String("out-9"), std::nullopt).status ==
+                Status::Invalid);
+        REQUIRE(api.setScriptPorts("mine.lua", std::nullopt, juce::String("in-9")).status ==
+                Status::Invalid);
+        REQUIRE(engine.log.isEmpty());
+
+        // One port given: the other stays.
+        REQUIRE(api.setScriptPorts("mine.lua", juce::String("out-1"), std::nullopt).status ==
+                Status::Done);
+        REQUIRE(api.setScriptPorts("mine.lua", std::nullopt, juce::String("in-2")).status ==
+                Status::Done);
+        REQUIRE(api.setScriptPorts("mine.lua", juce::String("out-1"), juce::String("in-2"))
+                    .status == Status::Unchanged);
+        REQUIRE(api.setScriptPorts("mine.lua", juce::String(), std::nullopt).status ==
+                Status::Done);
+        REQUIRE(engine.log ==
+                juce::StringArray{"ports mine.lua out-1|", "ports mine.lua out-1|in-2",
+                                  "ports mine.lua |in-2"});
+    }
+
+    SECTION("a file is kept among the user's scripts") {
+        const auto elsewhere = engine.root.getChildFile("elsewhere");
+        elsewhere.createDirectory();
+        REQUIRE(api.importScript(elsewhere.getChildFile("missing.lua"), false).status ==
+                Status::NotFound);
+        REQUIRE(api.importScript(engine.script(elsewhere, "notes.txt"), false).status ==
+                Status::Invalid);
+
+        const auto source = engine.script(elsewhere, "new.lua", "-- first");
+        REQUIRE(api.importScript(source, false).status == Status::Done);
+        const auto kept = engine.user.getChildFile("new.lua");
+        REQUIRE(kept.loadFileAsString() == "-- first");
+        REQUIRE(api.scripts().scripts.size() == 4);
+
+        // The user has one of that name: it is replaced only when told to.
+        REQUIRE(source.replaceWithText("-- second"));
+        REQUIRE(api.importScript(source, false).status == Status::Exists);
+        REQUIRE(kept.loadFileAsString() == "-- first");
+        REQUIRE(api.importScript(source, true).status == Status::Done);
+        REQUIRE(kept.loadFileAsString() == "-- second");
+        REQUIRE(api.importScript(kept, false).status == Status::Unchanged);
+    }
+
+    SECTION("a factory script is switched on and off, and stops when it goes") {
+        REQUIRE(api.setFactoryScriptEnabled("mine.lua", true).status == Status::NotFound);
+        REQUIRE(api.setFactoryScriptEnabled("apc.lua", false).status == Status::Unchanged);
+        REQUIRE(api.setFactoryScriptEnabled("apc.lua", true).status == Status::Done);
+        REQUIRE(api.setFactoryScriptEnabled("apc.lua", true).status == Status::Unchanged);
+        REQUIRE(api.scripts().offered.isEmpty());
+
+        REQUIRE(api.activateScript("apc.lua").status == Status::Done);
+        REQUIRE(api.setFactoryScriptEnabled("apc.lua", false).status == Status::Done);
+        REQUIRE(api.scripts().active.isEmpty());
+        REQUIRE(api.scripts().offered == juce::StringArray{"apc.lua"});
+        REQUIRE(engine.factory.getChildFile("apc.lua").existsAsFile());
+    }
+
+    SECTION("only the user's own scripts are removed") {
+        REQUIRE(api.removeScript("nothing.lua").status == Status::NotFound);
+        REQUIRE(api.removeScript("launchkey.lua").status == Status::Invalid);
+        REQUIRE(engine.factory.getChildFile("launchkey.lua").existsAsFile());
+
+        REQUIRE(api.activateScript("mine.lua").status == Status::Done);
+        REQUIRE(api.removeScript("mine.lua").status == Status::Done);
+        REQUIRE_FALSE(engine.user.getChildFile("mine.lua").existsAsFile());
+        REQUIRE(api.scripts().active.isEmpty());
+        REQUIRE(engine.log ==
+                juce::StringArray{"load mine.lua", "unload", "discard mine.lua"});
+    }
+}
+
 TEST_CASE("a learn is armed, seen and let go", "[controllers][controllers_api]") {
     Controllers fixture;
     auto& api = fixture.api;

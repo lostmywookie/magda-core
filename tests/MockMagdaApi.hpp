@@ -2689,6 +2689,56 @@ class MockControllersApi : public ControllersApi {
             bound.bindings, [&](const auto& row) { return row.target && *row.target == target; });
         return static_cast<int>(removed);
     }
+    /// The scripts as a test set them up; every change answers scriptAnswer and is noted.
+    ControllerScriptsView scriptsView;
+    ScriptChange scriptAnswer{ScriptChange::Status::Done, {}};
+    juce::StringArray scriptCalls;
+
+    ControllerScriptsView scripts() override {
+        return scriptsView;
+    }
+    ScriptChange activateScript(const juce::String& name) override {
+        scriptCalls.add("activate " + name);
+        if (scriptAnswer.status == ScriptChange::Status::Done) {
+            scriptsView.active = name;
+            for (auto& script : scriptsView.scripts)
+                script.active = script.name == name;
+        }
+        return scriptAnswer;
+    }
+    ScriptChange deactivateScript() override {
+        scriptCalls.add("deactivate");
+        if (scriptAnswer.status == ScriptChange::Status::Done) {
+            scriptsView.active = {};
+            for (auto& script : scriptsView.scripts)
+                script.active = false;
+        }
+        return scriptAnswer;
+    }
+    ScriptChange reloadScript() override {
+        scriptCalls.add("reload");
+        return scriptAnswer;
+    }
+    ScriptChange setScriptPorts(const juce::String& name,
+                                const std::optional<juce::String>& midiOutputPort,
+                                const std::optional<juce::String>& dawInputPort) override {
+        scriptCalls.add("ports " + name + " out=" + midiOutputPort.value_or("(kept)") +
+                        " in=" + dawInputPort.value_or("(kept)"));
+        return scriptAnswer;
+    }
+    ScriptChange importScript(const juce::File& file, bool overwrite) override {
+        scriptCalls.add("import " + file.getFileName() + (overwrite ? " overwrite" : ""));
+        return scriptAnswer;
+    }
+    ScriptChange setFactoryScriptEnabled(const juce::String& name, bool enabled) override {
+        scriptCalls.add(juce::String(enabled ? "enable " : "disable ") + name);
+        return scriptAnswer;
+    }
+    ScriptChange removeScript(const juce::String& name) override {
+        scriptCalls.add("remove " + name);
+        return scriptAnswer;
+    }
+
     MidiLearnView learn() override {
         return learning;
     }

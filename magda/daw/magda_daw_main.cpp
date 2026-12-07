@@ -194,6 +194,7 @@ class MagdaDAWApplication : public JUCEApplication {
     bool loadLuaScript(const juce::File& file);
     void unloadLuaScript();
     juce::String activeLuaScriptName() const;
+    juce::String lastLuaScriptError() const;
     static void revealLuaScriptsFolder();
 
     /// Handles for the OSC section of ControllersDialog (osc_app.hpp), which
@@ -453,6 +454,37 @@ class MagdaDAWApplication : public JUCEApplication {
 
             magda::extensions::AppContext extensionContext{*daw_engine_, *mainWindow_};
             magda::extensions::startExtensions(extensionContext);
+        }
+
+        // The remote API reaches the controller scripts through the functions the Lua
+        // page calls: the script engine is this application's, not the library's.
+        if (liveApi != nullptr) {
+            namespace scripts = magda::scripting_app;
+            magda::ControllersApiLive::ScriptHooks hooks;
+            hooks.listed = [] { return scripts::enumerateLuaScripts(); };
+            hooks.offered = [] { return scripts::enumerateAvailableFactoryLuaScripts(); };
+            hooks.isFactory = [](const juce::File& file) {
+                return scripts::isFactoryLuaScript(file);
+            };
+            hooks.folder = [] { return scripts::luaScriptsFolder(); };
+            hooks.active = [] { return scripts::activeLuaScriptName(); };
+            hooks.lastError = [] { return scripts::lastLuaScriptError(); };
+            hooks.load = [](const juce::File& file) { return scripts::loadLuaScript(file); };
+            hooks.unload = [] { scripts::unloadLuaScript(); };
+            hooks.reload = [] { return scripts::reloadActiveLuaScript(); };
+            hooks.ports = [](const juce::String& name) {
+                const auto ports = scripts::luaScriptPorts(name);
+                return std::pair(ports.midiOutputPort, ports.dawInputPort);
+            };
+            hooks.setPorts = [](const juce::String& name, const juce::String& output,
+                                const juce::String& input) {
+                scripts::setLuaScriptPorts(name, {output, input});
+            };
+            hooks.setFactoryEnabled = [](const juce::String& name, bool enabled) {
+                scripts::setFactoryLuaScriptEnabled(name, enabled);
+            };
+            hooks.discard = [](const juce::File& file) { return file.moveToTrash(); };
+            liveApi->setControllerScriptHooks(std::move(hooks));
         }
 
         // 4b. Remote API (#1856). Off unless configuration says otherwise, and
@@ -989,6 +1021,10 @@ juce::String MagdaDAWApplication::activeLuaScriptName() const {
     return luaController_ != nullptr ? luaController_->currentScriptName() : juce::String{};
 }
 
+juce::String MagdaDAWApplication::lastLuaScriptError() const {
+    return luaController_ != nullptr ? luaController_->lastError() : juce::String{};
+}
+
 void MagdaDAWApplication::revealLuaScriptsFolder() {
     magda::scripting::LuaScriptStore store;
     store.ensureExists();
@@ -1018,6 +1054,23 @@ juce::String activeLuaScriptName() {
     if (auto* app = MagdaDAWApplication::getMagdaInstance())
         return app->activeLuaScriptName();
     return {};
+}
+
+juce::String lastLuaScriptError() {
+    if (auto* app = MagdaDAWApplication::getMagdaInstance())
+        return app->lastLuaScriptError();
+    return {};
+}
+
+void setFactoryLuaScriptEnabled(const juce::String& scriptName, bool enabled) {
+    auto& cfg = magda::Config::getInstance();
+    auto listed = cfg.getEnabledFactoryLuaScripts();
+    const auto name = scriptName.toStdString();
+    std::erase(listed, name);
+    if (enabled)
+        listed.push_back(name);
+    cfg.setEnabledFactoryLuaScripts(std::move(listed));
+    cfg.save();
 }
 
 LuaScriptPorts luaScriptPorts(const juce::String& scriptName) {

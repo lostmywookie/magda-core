@@ -5876,6 +5876,117 @@ OperationRegistry::OperationRegistry() {
         &handlers::midiLearnCancel, emptyObjectSchema(), midiLearnSchema);
 
     // -----------------------------------------------------------------------
+    // Controller scripts: the Lua page of the Controllers settings.
+    //
+    // A script is a .lua file that drives one surface; one runs at a time. The user's
+    // own are files in a folder, the ones MAGDA ships are listed once switched on.
+    // The script engine is the application's: a MAGDA built without it answers
+    // available false and refuses the rest.
+    // -----------------------------------------------------------------------
+    const auto scriptsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "available":{"type":"boolean"},
+            "scripts":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "name":{"type":"string"},
+                    "factory":{"type":"boolean"},
+                    "active":{"type":"boolean"},
+                    "midiOutputPort":{"type":"string"},
+                    "dawInputPort":{"type":"string"}
+                },
+                "required":["name","factory","active","midiOutputPort","dawInputPort"],
+                "additionalProperties":false
+            }},
+            "offered":{"type":"array","items":{"type":"string"}},
+            "folder":{"type":"string"},
+            "active":{"type":"string"},
+            "error":{"type":"string"},
+            "inputs":{"type":"array","items":{
+                "type":"object",
+                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
+                "required":["id","name"],"additionalProperties":false
+            }},
+            "outputs":{"type":"array","items":{
+                "type":"object",
+                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
+                "required":["id","name"],"additionalProperties":false
+            }}
+        },
+        "required":["available","scripts","offered","folder","active","error","inputs","outputs"],
+        "additionalProperties":false
+    })json");
+    const auto scriptNameInput = operationInputSchema(R"json({
+        "type":"object",
+        "properties":{"name":{"type":"string","minLength":1,"maxLength":256}},
+        "required":["name"],"additionalProperties":false
+    })json");
+    add("controllerScripts.list",
+        "List the controller scripts: the user's own and the factory ones switched on, which "
+        "one runs, each one's MIDI ports, the factory scripts on offer, the user's scripts "
+        "folder, why the last load failed (error), and the MIDI ports that are there",
+        OperationAccess::Read, &handlers::controllerScriptsList, emptyObjectSchema(),
+        scriptsSchema);
+    add("controllerScripts.activate",
+        "Run a listed script in place of the one that runs; one that does not load is "
+        "refused with its error and nothing runs",
+        OperationAccess::Control, &handlers::controllerScriptsActivate, scriptNameInput,
+        scriptsSchema);
+    add("controllerScripts.deactivate", "Stop the script that runs", OperationAccess::Control,
+        &handlers::controllerScriptsDeactivate, emptyObjectSchema(), scriptsSchema);
+    add("controllerScripts.reload",
+        "Read the running script's file again; with none running, the one that ran last, or "
+        "the first of the list",
+        OperationAccess::Control, &handlers::controllerScriptsReload, emptyObjectSchema(),
+        scriptsSchema);
+    add("controllerScripts.setPorts",
+        "Give a script the MIDI output it writes to and the input it alone listens to, by "
+        "identifier (empty for none); a port left out keeps its value. A running script is "
+        "loaded again",
+        OperationAccess::Control, &handlers::controllerScriptsSetPorts,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "name":{"type":"string","minLength":1,"maxLength":256},
+                "midiOutputPort":{"type":"string","maxLength":1024},
+                "dawInputPort":{"type":"string","maxLength":1024}
+            },
+            "required":["name"],"additionalProperties":false
+        })json"),
+        scriptsSchema);
+    add("controllerScripts.import",
+        "Keep a .lua file at an absolute path among the user's scripts, under its own name; "
+        "one of that name is replaced only with overwrite",
+        OperationAccess::Control, &handlers::controllerScriptsImport,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":4096},
+                "overwrite":{"type":"boolean"}
+            },
+            "required":["path"],"additionalProperties":false
+        })json"),
+        scriptsSchema);
+    add("controllerScripts.setFactoryEnabled",
+        "List a factory script from offered, or take it off the list; one that runs stops",
+        OperationAccess::Control, &handlers::controllerScriptsSetFactoryEnabled,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "name":{"type":"string","minLength":1,"maxLength":256},
+                "enabled":{"type":"boolean"}
+            },
+            "required":["name","enabled"],"additionalProperties":false
+        })json"),
+        scriptsSchema);
+    add("controllerScripts.remove",
+        "Move one of the user's own scripts to the bin; one that runs stops. A factory "
+        "script is switched off instead",
+        OperationAccess::Control, &handlers::controllerScriptsRemove, scriptNameInput,
+        scriptsSchema);
+
+    // -----------------------------------------------------------------------
     // The Clients page of the Connections settings: who connects and what each may do.
     //
     // A MAGDA with no window has no such page and asks nobody when a client is refused,
@@ -6758,6 +6869,13 @@ OperationRegistry::OperationRegistry() {
         {"controllers.update", Scope::Settings},
         {"controllers.remove", Scope::Settings},
         {"controllers.importProfile", Scope::Settings},
+        {"controllerScripts.activate", Scope::Settings},
+        {"controllerScripts.deactivate", Scope::Settings},
+        {"controllerScripts.reload", Scope::Settings},
+        {"controllerScripts.setPorts", Scope::Settings},
+        {"controllerScripts.import", Scope::Settings},
+        {"controllerScripts.setFactoryEnabled", Scope::Settings},
+        {"controllerScripts.remove", Scope::Settings},
         {"bindings.remove", Scope::Edit},
         {"bindings.update", Scope::Edit},
         {"bindings.clear", Scope::Edit},

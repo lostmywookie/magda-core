@@ -110,6 +110,41 @@ struct MidiLearnView {
     std::int64_t revision = 0;
 };
 
+/** @brief A controller script: a Lua file that drives one surface, as the Lua page lists it. */
+struct ControllerScriptView {
+    /// Its file name ("launchkey.lua"), which names it in every call.
+    juce::String name;
+    /// Ships with the application: it is switched on and off, never deleted.
+    bool factory = false;
+    bool active = false;
+    /// Identifiers of the MIDI output it writes to and of the input it alone listens to; empty for none.
+    juce::String midiOutputPort;
+    juce::String dawInputPort;
+};
+
+struct ControllerScriptsView {
+    /// False where the application runs no script engine; nothing else is filled in then.
+    bool available = false;
+    std::vector<ControllerScriptView> scripts;
+    /// Factory scripts that are not switched on.
+    juce::StringArray offered;
+    /// Where the user's own scripts are kept.
+    juce::String folder;
+    /// The one script that runs; empty for none.
+    juce::String active;
+    /// Why the last load failed; empty after one that worked.
+    juce::String error;
+    std::vector<ControllerPortView> inputs;
+    std::vector<ControllerPortView> outputs;
+};
+
+/** @brief How a change to the scripts ended; @c message says why where it did not happen. */
+struct ScriptChange {
+    enum class Status { Done, Unchanged, NotFound, Invalid, Exists, Failed, Unavailable };
+    Status status = Status::Unavailable;
+    juce::String message;
+};
+
 class ControllersApi {
   public:
     virtual ~ControllersApi() = default;
@@ -140,6 +175,44 @@ class ControllersApi {
     virtual BindingUpdateStatus updateBinding(const juce::String& id, const BindingEdit& edit) = 0;
     /// Removes what was learned for a target; a macro keeps its controller's own binding.
     virtual int clearBindings(const ControlTarget& target) = 0;
+
+    // ===== Controller scripts =====
+    //
+    // One script runs at a time. An implementation with no script engine answers
+    // Unavailable, which is what these do by default.
+
+    virtual ControllerScriptsView scripts() {
+        return {};
+    }
+    /// Run a listed script in place of the one that runs. One that does not load is Invalid.
+    virtual ScriptChange activateScript(const juce::String& /*name*/) {
+        return {};
+    }
+    virtual ScriptChange deactivateScript() {
+        return {};
+    }
+    /// Read the running script's file again; with none running, the one that ran last.
+    virtual ScriptChange reloadScript() {
+        return {};
+    }
+    /// The MIDI ports of a script; a port left out keeps its value, an empty one is none.
+    virtual ScriptChange setScriptPorts(const juce::String& /*name*/,
+                                        const std::optional<juce::String>& /*midiOutputPort*/,
+                                        const std::optional<juce::String>& /*dawInputPort*/) {
+        return {};
+    }
+    /// Keep a .lua file among the user's scripts; one of that name is Exists unless @p overwrite.
+    virtual ScriptChange importScript(const juce::File& /*file*/, bool /*overwrite*/) {
+        return {};
+    }
+    /// List a factory script, or take it off the list (it stops if it runs).
+    virtual ScriptChange setFactoryScriptEnabled(const juce::String& /*name*/, bool /*enabled*/) {
+        return {};
+    }
+    /// Move one of the user's own scripts to the bin (it stops if it runs).
+    virtual ScriptChange removeScript(const juce::String& /*name*/) {
+        return {};
+    }
 
     virtual MidiLearnView learn() = 0;
     virtual void beginLearn(const ControlTarget& target, const juce::String& name) = 0;
