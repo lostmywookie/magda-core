@@ -56680,6 +56680,1658 @@
       "x-transport-scoped": false
     },
     {
+      "name": "audioDevice.get",
+      "summary": "Get the chosen audio interface, what it may be changed to, and what is open",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "backends": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "backend": {
+              "type": "string"
+            },
+            "singleInterface": {
+              "type": "boolean"
+            },
+            "inputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "inputInterface": {
+              "type": "string"
+            },
+            "outputInterface": {
+              "type": "string"
+            },
+            "sampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "sampleRates": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "bufferSizes": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "openInterface": {
+              "type": "string"
+            },
+            "openSampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "openBufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "hasControlPanel": {
+              "type": "boolean"
+            },
+            "previewOutputChannel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "inputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "backends",
+            "backend",
+            "singleInterface",
+            "inputInterfaces",
+            "outputInterfaces",
+            "inputInterface",
+            "outputInterface",
+            "inputChannels",
+            "outputChannels",
+            "sampleRate",
+            "bufferSize",
+            "sampleRates",
+            "bufferSizes",
+            "open",
+            "openInterface",
+            "openSampleRate",
+            "openBufferSize",
+            "hasControlPanel",
+            "previewOutputChannel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "audioDevice.set",
+      "summary": "Choose the audio backend, interfaces, channels, sample rate or buffer size and reopen the interface; a field left out keeps its value, and 0 is the interface's own rate or size",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "backend",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        {
+          "name": "inputInterface",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        {
+          "name": "outputInterface",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        {
+          "name": "sampleRate",
+          "required": false,
+          "schema": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 768000
+          }
+        },
+        {
+          "name": "bufferSize",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536
+          }
+        },
+        {
+          "name": "inputChannels",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          }
+        },
+        {
+          "name": "outputChannels",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          }
+        },
+        {
+          "name": "inputMonoChannels",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          }
+        },
+        {
+          "name": "outputMonoChannels",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          }
+        },
+        {
+          "name": "previewOutputChannel",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 510
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "backends": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "backend": {
+              "type": "string"
+            },
+            "singleInterface": {
+              "type": "boolean"
+            },
+            "inputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outputInterfaces": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "inputInterface": {
+              "type": "string"
+            },
+            "outputInterface": {
+              "type": "string"
+            },
+            "sampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "sampleRates": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "bufferSizes": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "openInterface": {
+              "type": "string"
+            },
+            "openSampleRate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "openBufferSize": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "hasControlPanel": {
+              "type": "boolean"
+            },
+            "previewOutputChannel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "inputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputChannels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "mono": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "enabled",
+                  "mono"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "backends",
+            "backend",
+            "singleInterface",
+            "inputInterfaces",
+            "outputInterfaces",
+            "inputInterface",
+            "outputInterface",
+            "inputChannels",
+            "outputChannels",
+            "sampleRate",
+            "bufferSize",
+            "sampleRates",
+            "bufferSizes",
+            "open",
+            "openInterface",
+            "openSampleRate",
+            "openBufferSize",
+            "hasControlPanel",
+            "previewOutputChannel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "audioDevice.openControlPanel",
+      "summary": "Show the settings window of the open interface's driver, as ASIO drivers have",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "accepted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "accepted"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "midiPorts.get",
+      "summary": "List the MIDI inputs with whether each is listened to, the MIDI outputs, and the default output",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "defaultOutput": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "inputs",
+            "outputs",
+            "defaultOutput"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "midiPorts.setInputEnabled",
+      "summary": "Start or stop listening to one MIDI input",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        {
+          "name": "enabled",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "defaultOutput": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "inputs",
+            "outputs",
+            "defaultOutput"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "midiPorts.setDefaultOutput",
+      "summary": "Choose the default MIDI output; an empty id is none",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "defaultOutput": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "inputs",
+            "outputs",
+            "defaultOutput"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "pluginScan.get",
+      "summary": "Get whether a plug-in scan is running and how far it is, how the last one ended, the folders searched and the plug-ins left out",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scanning": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "current": {
+              "type": "string"
+            },
+            "currentName": {
+              "type": "string"
+            },
+            "pluginCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "new"
+                      ]
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "added": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "success",
+                    "cancelled",
+                    "added",
+                    "total",
+                    "failed"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "scanOnStartup": {
+              "type": "boolean"
+            },
+            "customPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "systemPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "excluded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "name",
+                  "reason",
+                  "timestamp"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scanning",
+            "mode",
+            "progress",
+            "current",
+            "currentName",
+            "pluginCount",
+            "last",
+            "scanOnStartup",
+            "customPaths",
+            "systemPaths",
+            "excluded"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "pluginScan.start",
+      "summary": "Start a plug-in scan: all rescans everything and forgets what was left out, new scans only what is installed but not yet known; read pluginScan.get for its progress",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "all",
+              "new"
+            ],
+            "maxLength": 16384
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scanning": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "current": {
+              "type": "string"
+            },
+            "currentName": {
+              "type": "string"
+            },
+            "pluginCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "new"
+                      ]
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "added": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "success",
+                    "cancelled",
+                    "added",
+                    "total",
+                    "failed"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "scanOnStartup": {
+              "type": "boolean"
+            },
+            "customPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "systemPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "excluded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "name",
+                  "reason",
+                  "timestamp"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scanning",
+            "mode",
+            "progress",
+            "current",
+            "currentName",
+            "pluginCount",
+            "last",
+            "scanOnStartup",
+            "customPaths",
+            "systemPaths",
+            "excluded"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "pluginScan.cancel",
+      "summary": "Stop the running plug-in scan",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scanning": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "current": {
+              "type": "string"
+            },
+            "currentName": {
+              "type": "string"
+            },
+            "pluginCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "new"
+                      ]
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "added": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "success",
+                    "cancelled",
+                    "added",
+                    "total",
+                    "failed"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "scanOnStartup": {
+              "type": "boolean"
+            },
+            "customPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "systemPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "excluded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "name",
+                  "reason",
+                  "timestamp"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scanning",
+            "mode",
+            "progress",
+            "current",
+            "currentName",
+            "pluginCount",
+            "last",
+            "scanOnStartup",
+            "customPaths",
+            "systemPaths",
+            "excluded"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "pluginScan.setOptions",
+      "summary": "Set whether new plug-ins are looked for at startup, the extra folders searched, or the plug-ins left out of scans; a field left out keeps its value",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "scanOnStartup",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "customPaths",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          }
+        },
+        {
+          "name": "excluded",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "maxItems": 4096,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "scanning": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "current": {
+              "type": "string"
+            },
+            "currentName": {
+              "type": "string"
+            },
+            "pluginCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "new"
+                      ]
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "added": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "success",
+                    "cancelled",
+                    "added",
+                    "total",
+                    "failed"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "scanOnStartup": {
+              "type": "boolean"
+            },
+            "customPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "systemPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "excluded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "name",
+                  "reason",
+                  "timestamp"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "scanning",
+            "mode",
+            "progress",
+            "current",
+            "currentName",
+            "pluginCount",
+            "last",
+            "scanOnStartup",
+            "customPaths",
+            "systemPaths",
+            "excluded"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
       "name": "batch.apply",
       "summary": "Apply up to 1024 content edits as one undo step, or none if any fails; a step may use an earlier step's id as {\"$ref\":\"N.id\"}, or an item of its list as {\"$ref\":\"N.2.id\"}",
       "paramStructure": "by-name",

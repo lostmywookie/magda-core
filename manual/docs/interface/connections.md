@@ -65,6 +65,7 @@ Each client MAGDA has heard from over **either** transport gets a row, listed by
 | `transport` | Play, stop, record-arm, loop, and seek |
 | `session` | Launch and stop session clips and scenes |
 | `hardware-midi` | Send channel messages and SysEx to physical MIDI outputs. |
+| `settings` | Choose the audio interface and MIDI ports, and scan for plug-ins |
 
 Changes apply to the client's next request. There is nothing to restart and no need to reconnect.
 

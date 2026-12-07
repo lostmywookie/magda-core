@@ -86,6 +86,7 @@ either transport, by the name it gave. Tick what you want it to be able to do:
 | `transport` | Play, stop, record-arm, loop, and seek. |
 | `session` | Launch and stop session clips and scenes. |
 | `hardware-midi` | Reach physical MIDI ports. Nothing uses it yet. |
+| `settings` | Choose the audio interface and MIDI ports, and run the plug-in scan. |
 
 Device sound design uses the same operations over MCP and WebSocket. Call
 `devices.listParameters` to find a device's parameter indices and its

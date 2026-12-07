@@ -236,5 +236,17 @@ HandlerResult midiListOutputPorts(MagdaApi&, const juce::var&, const RequestCont
 HandlerResult midiSend(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiSendSysEx(MagdaApi&, const juce::var&, const RequestContext&);
 
+// Machine settings: the audio interface, the MIDI ports, the plug-in scan
+HandlerResult audioDeviceGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult audioDeviceSet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult audioDeviceOpenControlPanel(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiPortsGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiPortsSetInputEnabled(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult midiPortsSetDefaultOutput(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult pluginScanGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult pluginScanStart(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult pluginScanCancel(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult pluginScanSetOptions(MagdaApi&, const juce::var&, const RequestContext&);
+
 }  // namespace remote::handlers
 }  // namespace magda

@@ -36,8 +36,8 @@ required scope, and shared input/output schemas. A transport may add its own
 correlation or framing metadata outside these envelopes, but it must not change
 the contract payload.
 
-Every operation declares one of five scopes — `read`, `edit`, `transport`,
-`session`, `hardware-midi` — and a client that has not been granted it is
+Every operation declares one of six scopes — `read`, `edit`, `transport`,
+`session`, `hardware-midi`, `settings` — and a client that has not been granted it is
 refused with `permission_denied` before its input is even validated. The default
 for a client MAGDA has not seen is `read` alone. What that model does and does
 not protect against is

@@ -14,6 +14,7 @@
 #include "plugin_api_live.hpp"
 #include "project_api_live.hpp"
 #include "selection_api_live.hpp"
+#include "settings_api_live.hpp"
 #include "session_api_live.hpp"
 #include "track_api_live.hpp"
 #include "transport_api_live.hpp"
@@ -67,6 +68,9 @@ class MagdaApiLive : public MagdaApi {
     }
     GrooveApi& grooves() override {
         return grooves_;
+    }
+    SettingsApi& settings() override {
+        return settings_;
     }
 
     /** Wire the MidiBridge into the live MidiApi. Owned externally by the
@@ -151,6 +155,7 @@ class MagdaApiLive : public MagdaApi {
     PluginApiLive plugins_;
     DeviceApiLive devices_;
     GrooveApiLive grooves_;
+    SettingsApiLive settings_;
 };
 
 }  // namespace magda

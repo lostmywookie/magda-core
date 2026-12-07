@@ -4908,6 +4908,211 @@ OperationRegistry::OperationRegistry() {
         })json"),
         okResult);
 
+    // -----------------------------------------------------------------------
+    // Machine settings: the audio interface, the MIDI ports, the plug-in scan.
+    //
+    // What the Settings window decides, for a front end that is not that window.
+    // None of it is project state, so these are control operations: no undo step
+    // and no revision. They sit behind a scope of their own because reopening the
+    // audio interface is not something an editing client should be able to do by
+    // holding `edit`.
+    // -----------------------------------------------------------------------
+
+    const auto audioChannelsSchema = parseSchema(R"json({
+        "type":"array","items":{
+            "type":"object",
+            "properties":{
+                "index":{"type":"integer","minimum":0},
+                "name":{"type":"string"},
+                "enabled":{"type":"boolean"},
+                "mono":{"type":"boolean"}
+            },
+            "required":["index","name","enabled","mono"],"additionalProperties":false
+        }
+    })json");
+    auto audioDeviceSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "available":{"type":"boolean"},
+            "backends":{"type":"array","items":{"type":"string"}},
+            "backend":{"type":"string"},
+            "singleInterface":{"type":"boolean"},
+            "inputInterfaces":{"type":"array","items":{"type":"string"}},
+            "outputInterfaces":{"type":"array","items":{"type":"string"}},
+            "inputInterface":{"type":"string"},
+            "outputInterface":{"type":"string"},
+            "sampleRate":{"type":"number","minimum":0},
+            "bufferSize":{"type":"integer","minimum":0},
+            "sampleRates":{"type":"array","items":{"type":"number"}},
+            "bufferSizes":{"type":"array","items":{"type":"integer"}},
+            "open":{"type":"boolean"},
+            "openInterface":{"type":"string"},
+            "openSampleRate":{"type":"number","minimum":0},
+            "openBufferSize":{"type":"integer","minimum":0},
+            "hasControlPanel":{"type":"boolean"},
+            "previewOutputChannel":{"type":"integer","minimum":0}
+        },
+        "required":["available","backends","backend","singleInterface","inputInterfaces",
+                    "outputInterfaces","inputInterface","outputInterface","inputChannels",
+                    "outputChannels","sampleRate","bufferSize","sampleRates","bufferSizes","open",
+                    "openInterface","openSampleRate","openBufferSize","hasControlPanel",
+                    "previewOutputChannel"],
+        "additionalProperties":false
+    })json");
+    audioDeviceSchema["properties"].getDynamicObject()->setProperty("inputChannels",
+                                                                    audioChannelsSchema);
+    audioDeviceSchema["properties"].getDynamicObject()->setProperty("outputChannels",
+                                                                    audioChannelsSchema);
+    add("audioDevice.get",
+        "Get the chosen audio interface, what it may be changed to, and what is open",
+        OperationAccess::Read, &handlers::audioDeviceGet, emptyObjectSchema(), audioDeviceSchema);
+    add("audioDevice.set",
+        "Choose the audio backend, interfaces, channels, sample rate or buffer size and reopen "
+        "the interface; a field left out keeps its value, and 0 is the interface's own rate or "
+        "size",
+        OperationAccess::Control, &handlers::audioDeviceSet, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "backend":{"type":"string","minLength":1,"maxLength":256},
+                "inputInterface":{"type":"string","maxLength":512},
+                "outputInterface":{"type":"string","maxLength":512},
+                "sampleRate":{"type":"number","minimum":0,"maximum":768000},
+                "bufferSize":{"type":"integer","minimum":0,"maximum":65536},
+                "inputChannels":{"type":"array","maxItems":512,
+                                 "items":{"type":"integer","minimum":0,"maximum":511}},
+                "outputChannels":{"type":"array","maxItems":512,
+                                  "items":{"type":"integer","minimum":0,"maximum":511}},
+                "inputMonoChannels":{"type":"array","maxItems":512,
+                                     "items":{"type":"integer","minimum":0,"maximum":511}},
+                "outputMonoChannels":{"type":"array","maxItems":512,
+                                      "items":{"type":"integer","minimum":0,"maximum":511}},
+                "previewOutputChannel":{"type":"integer","minimum":0,"maximum":510}
+            },
+            "additionalProperties":false
+        })json"),
+        audioDeviceSchema);
+    add("audioDevice.openControlPanel",
+        "Show the settings window of the open interface's driver, as ASIO drivers have",
+        OperationAccess::Control, &handlers::audioDeviceOpenControlPanel, emptyObjectSchema(),
+        okResult);
+
+    const auto midiPortsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "inputs":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "enabled":{"type":"boolean"}
+                },
+                "required":["id","name","enabled"],"additionalProperties":false
+            }},
+            "outputs":{"type":"array","items":{
+                "type":"object",
+                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
+                "required":["id","name"],"additionalProperties":false
+            }},
+            "defaultOutput":{"type":"string"}
+        },
+        "required":["inputs","outputs","defaultOutput"],"additionalProperties":false
+    })json");
+    add("midiPorts.get",
+        "List the MIDI inputs with whether each is listened to, the MIDI outputs, and the "
+        "default output",
+        OperationAccess::Read, &handlers::midiPortsGet, emptyObjectSchema(), midiPortsSchema);
+    add("midiPorts.setInputEnabled", "Start or stop listening to one MIDI input",
+        OperationAccess::Control, &handlers::midiPortsSetInputEnabled,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":1024},
+                "enabled":{"type":"boolean"}
+            },
+            "required":["id","enabled"],"additionalProperties":false
+        })json"),
+        midiPortsSchema);
+    add("midiPorts.setDefaultOutput", "Choose the default MIDI output; an empty id is none",
+        OperationAccess::Control, &handlers::midiPortsSetDefaultOutput,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"id":{"type":"string","maxLength":1024}},
+            "required":["id"],"additionalProperties":false
+        })json"),
+        midiPortsSchema);
+
+    const auto pluginScanSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "available":{"type":"boolean"},
+            "scanning":{"type":"boolean"},
+            "mode":{"type":["string","null"]},
+            "progress":{"type":["number","null"],"minimum":0,"maximum":1},
+            "current":{"type":"string"},
+            "currentName":{"type":"string"},
+            "pluginCount":{"type":"integer","minimum":0},
+            "last":{"anyOf":[{"type":"null"},{
+                "type":"object",
+                "properties":{
+                    "mode":{"type":"string","enum":["all","new"]},
+                    "success":{"type":"boolean"},
+                    "cancelled":{"type":"boolean"},
+                    "added":{"type":["integer","null"],"minimum":0},
+                    "total":{"type":"integer","minimum":0},
+                    "failed":{"type":"array","items":{"type":"string"}}
+                },
+                "required":["mode","success","cancelled","added","total","failed"],
+                "additionalProperties":false
+            }]},
+            "scanOnStartup":{"type":"boolean"},
+            "customPaths":{"type":"array","items":{"type":"string"}},
+            "systemPaths":{"type":"array","items":{"type":"string"}},
+            "excluded":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "path":{"type":"string"},
+                    "name":{"type":"string"},
+                    "reason":{"type":"string"},
+                    "timestamp":{"type":"string"}
+                },
+                "required":["path","name","reason","timestamp"],"additionalProperties":false
+            }}
+        },
+        "required":["available","scanning","mode","progress","current","currentName",
+                    "pluginCount","last","scanOnStartup","customPaths","systemPaths","excluded"],
+        "additionalProperties":false
+    })json");
+    add("pluginScan.get",
+        "Get whether a plug-in scan is running and how far it is, how the last one ended, the "
+        "folders searched and the plug-ins left out",
+        OperationAccess::Read, &handlers::pluginScanGet, emptyObjectSchema(), pluginScanSchema);
+    add("pluginScan.start",
+        "Start a plug-in scan: all rescans everything and forgets what was left out, new scans "
+        "only what is installed but not yet known; read pluginScan.get for its progress",
+        OperationAccess::Control, &handlers::pluginScanStart, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"mode":{"type":"string","enum":["all","new"]}},
+            "required":["mode"],"additionalProperties":false
+        })json"),
+        pluginScanSchema);
+    add("pluginScan.cancel", "Stop the running plug-in scan", OperationAccess::Control,
+        &handlers::pluginScanCancel, emptyObjectSchema(), pluginScanSchema);
+    add("pluginScan.setOptions",
+        "Set whether new plug-ins are looked for at startup, the extra folders searched, or "
+        "the plug-ins left out of scans; a field left out keeps its value",
+        OperationAccess::Control, &handlers::pluginScanSetOptions, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "scanOnStartup":{"type":"boolean"},
+                "customPaths":{"type":"array","maxItems":64,
+                               "items":{"type":"string","minLength":1,"maxLength":1024}},
+                "excluded":{"type":"array","maxItems":4096,
+                            "items":{"type":"string","minLength":1,"maxLength":2048}}
+            },
+            "additionalProperties":false
+        })json"),
+        pluginScanSchema);
+
     add("batch.apply",
         "Apply up to 1024 content edits as one undo step, or none if any fails; a step may use "
         "an earlier step's id as {\"$ref\":\"N.id\"}, or an item of its list as "
@@ -5145,6 +5350,16 @@ OperationRegistry::OperationRegistry() {
         // (#1860); these are the operations it was declared for.
         {"midi.send", Scope::HardwareMidi},
         {"midi.sendSysEx", Scope::HardwareMidi},
+
+        // The machine rather than the project: which audio interface is open,
+        // which MIDI inputs are listened to, and what the plug-in scan does.
+        {"audioDevice.set", Scope::Settings},
+        {"audioDevice.openControlPanel", Scope::Settings},
+        {"midiPorts.setInputEnabled", Scope::Settings},
+        {"midiPorts.setDefaultOutput", Scope::Settings},
+        {"pluginScan.start", Scope::Settings},
+        {"pluginScan.cancel", Scope::Settings},
+        {"pluginScan.setOptions", Scope::Settings},
         {"batch.apply", Scope::Edit},
     };
 

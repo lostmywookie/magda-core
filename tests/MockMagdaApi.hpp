@@ -36,6 +36,7 @@
 #include "magda/daw/api/project_api.hpp"
 #include "magda/daw/api/selection_api.hpp"
 #include "magda/daw/api/session_api.hpp"
+#include "magda/daw/api/settings_api.hpp"
 #include "magda/daw/api/track_api.hpp"
 #include "magda/daw/api/transport_api.hpp"
 #include "magda/daw/api/undo_api.hpp"
@@ -1963,6 +1964,144 @@ class MockGrooveApi : public GrooveApi {
     }
 };
 
+/// A machine with a few audio interfaces, MIDI ports and a plug-in scan that never ends
+/// by itself. A test fills in what it has and reads back what it was told.
+class MockSettingsApi : public SettingsApi {
+  public:
+    struct Interface {
+        juce::String backend;
+        juce::String name;
+        int inputs = 0;
+        int outputs = 0;
+    };
+    std::vector<Interface> interfaces;
+    juce::StringArray singleInterfaceBackends;
+    /// `available`, `backends` and `chosen` are the test's; the lists are worked out.
+    AudioDeviceView device;
+    /// Settings the interface refuses to open, and what it says.
+    std::optional<AudioIOSettings> refused;
+    juce::String refusal = "device refused";
+    std::vector<AudioIOSettings> applied;
+    int controlPanelsOpened = 0;
+
+    MidiPortsView ports;
+    /** An output another program holds: it cannot be opened. */
+    juce::String busyOutput;
+    PluginScanView scan;
+    std::vector<PluginScanOptions> optionsSet;
+
+    AudioDeviceView audioDevice() override {
+        auto view = device;
+        if (!view.available)
+            return view;
+        const juce::String backend(view.chosen.backend);
+        view.singleInterface = isSingleInterfaceBackend(backend);
+        view.inputInterfaces = audioInterfaces(backend, true);
+        view.outputInterfaces = audioInterfaces(backend, false);
+        view.inputChannelNames = channelNames(backend, view.chosen.inputInterface, true);
+        view.outputChannelNames = channelNames(backend, view.chosen.outputInterface, false);
+        return view;
+    }
+    juce::StringArray audioInterfaces(const juce::String& backend, bool inputs) override {
+        juce::StringArray names;
+        for (const auto& entry : interfaces)
+            if (entry.backend == backend && (inputs ? entry.inputs : entry.outputs) > 0)
+                names.add(entry.name);
+        return names;
+    }
+    juce::String defaultAudioInterface(const juce::String& backend, bool inputs) override {
+        return audioInterfaces(backend, inputs)[0];
+    }
+    bool isSingleInterfaceBackend(const juce::String& backend) override {
+        return singleInterfaceBackends.contains(backend);
+    }
+    int audioChannelCount(const juce::String& backend, const juce::String& interfaceName,
+                          bool inputs) override {
+        return channelNames(backend, interfaceName, inputs).size();
+    }
+    juce::String applyAudioDevice(const AudioIOSettings& settings) override {
+        applied.push_back(settings);
+        if (refused && settings == *refused) {
+            device.open = false;
+            return refusal;
+        }
+        device.chosen = settings;
+        device.open = true;
+        device.openInterface = settings.outputInterface;
+        return {};
+    }
+    void setPreviewOutputChannel(int channel) override {
+        device.previewOutputChannel = channel;
+    }
+    bool openAudioControlPanel() override {
+        if (!device.hasControlPanel)
+            return false;
+        ++controlPanelsOpened;
+        return true;
+    }
+
+    MidiPortsView midiPorts() override {
+        return ports;
+    }
+    bool setMidiInputEnabled(const juce::String& id, bool enabled) override {
+        for (auto& port : ports.inputs) {
+            if (port.id == id) {
+                port.enabled = enabled;
+                return true;
+            }
+        }
+        return false;
+    }
+    bool setDefaultMidiOutput(const juce::String& id) override {
+        if (id.isNotEmpty() && id == busyOutput) {
+            ports.defaultOutput = {};
+            return false;
+        }
+        ports.defaultOutput = id;
+        return true;
+    }
+
+    PluginScanView pluginScan() override {
+        return scan;
+    }
+    bool startPluginScan(bool newOnly) override {
+        if (scan.scanning)
+            return false;
+        scan.scanning = true;
+        scan.newOnly = newOnly;
+        return true;
+    }
+    void cancelPluginScan() override {
+        scan.scanning = false;
+        scan.newOnly.reset();
+    }
+    void setPluginScanOptions(const PluginScanOptions& options) override {
+        optionsSet.push_back(options);
+        if (options.scanOnStartup)
+            scan.scanOnStartup = *options.scanOnStartup;
+        if (options.customPaths)
+            scan.customPaths = *options.customPaths;
+        if (options.excludedPaths) {
+            scan.excluded.clear();
+            for (const auto& path : *options.excludedPaths)
+                scan.excluded.push_back({path, "unknown", {}});
+        }
+    }
+
+  private:
+    juce::StringArray channelNames(const juce::String& backend, const juce::String& interfaceName,
+                                   bool inputs) const {
+        juce::StringArray names;
+        for (const auto& entry : interfaces) {
+            if (entry.backend != backend || entry.name != interfaceName)
+                continue;
+            for (int channel = 0; channel < (inputs ? entry.inputs : entry.outputs); ++channel)
+                names.add(juce::String(inputs ? "In " : "Out ") + juce::String(channel + 1));
+        }
+        return names;
+    }
+};
+
 // ---- composite -------------------------------------------------------
 
 class MockMagdaApi : public MagdaApi {
@@ -1981,6 +2120,7 @@ class MockMagdaApi : public MagdaApi {
     MockPluginApi plugins_;
     MockDeviceApi devices_;
     MockGrooveApi grooves_;
+    MockSettingsApi settings_;
 
     SelectionApi& selection() override {
         return selection_;
@@ -2023,6 +2163,9 @@ class MockMagdaApi : public MagdaApi {
     }
     GrooveApi& grooves() override {
         return grooves_;
+    }
+    SettingsApi& settings() override {
+        return settings_;
     }
 };
 

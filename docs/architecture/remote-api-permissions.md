@@ -48,7 +48,7 @@ threat model has to be rewritten before that happens.
 
 ## Scopes
 
-Five words, shared by both transports. An operation requires exactly one.
+Six words, shared by both transports. An operation requires exactly one.
 
 | Scope | Covers |
 | --- | --- |
@@ -57,6 +57,7 @@ Five words, shared by both transports. An operation requires exactly one.
 | `transport` | The timeline: play, stop, record-arm, loop, seek. |
 | `session` | Launching and stopping session clips and scenes, including returning tracks to arrangement playback. |
 | `hardware-midi` | Physical MIDI ports: `midi.send` and `midi.sendSysEx`. |
+| `settings` | What the Settings window decides about the machine: the audio interface (`audioDevice.set`, `audioDevice.openControlPanel`), which MIDI ports are used (`midiPorts.setInputEnabled`, `midiPorts.setDefaultOutput`), and the plug-in scan (`pluginScan.start`, `pluginScan.cancel`, `pluginScan.setOptions`). |
 
 The split is by what a user would regret, not by which manager the code calls.
 Driving the transport is separate from editing because a remote that only starts
@@ -91,6 +92,16 @@ written. That bet paid out exactly as designed: when these operations landed,
 every existing grant read as "not granted" and the enforcement already worked.
 `midi.listOutputPorts` is a plain read — port names reveal hardware, not
 project content, and a client that may send needs to know where.
+
+**`settings` is the machine, not the project.** Reopening the audio interface
+at another buffer size, switching a MIDI input off or rescanning every plug-in
+changes no project content, cannot be undone with the project's history and
+does not advance the revision, so these are control operations rather than
+writes. They have a scope of their own because `edit` is what a client that
+writes notes is given, and that client has no business closing the interface
+the user is listening through. Reading the same state (`audioDevice.get`,
+`midiPorts.get`, `pluginScan.get`) is a plain read: it names hardware and
+folders, which any admitted local process can already see.
 
 ### Where the mapping lives
 
