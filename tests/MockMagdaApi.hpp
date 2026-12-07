@@ -37,6 +37,7 @@
 #include "magda/daw/api/selection_api.hpp"
 #include "magda/daw/api/session_api.hpp"
 #include "magda/daw/api/settings_api.hpp"
+#include "magda/daw/api/timeline_api.hpp"
 #include "magda/daw/api/track_api.hpp"
 #include "magda/daw/api/transport_api.hpp"
 #include "magda/daw/api/undo_api.hpp"
@@ -2104,6 +2105,86 @@ class MockSettingsApi : public SettingsApi {
 
 // ---- composite -------------------------------------------------------
 
+/// A timeline 64 beats long with the window's rules: a first punch region switches both
+/// ends on, two markers never share a place, and markers stay in order.
+class MockTimelineApi : public TimelineApi {
+  public:
+    bool attached = true;
+    MetronomeState metronomeState;
+    PunchState punchState;
+    std::vector<TimelineMarkerInfo> markerList;
+    int nextMarkerId = 1;
+    double lengthBeats = 64.0;
+
+    bool available() const override {
+        return attached;
+    }
+    MetronomeState metronome() const override {
+        return metronomeState;
+    }
+    void setMetronome(const MetronomeState& state) override {
+        metronomeState = state;
+    }
+    PunchState punch() const override {
+        return punchState;
+    }
+    void setPunchRegion(double startBeats, double endBeats) override {
+        const bool first = !punchState.hasRegion || (!punchState.inEnabled && !punchState.outEnabled);
+        punchState.hasRegion = true;
+        punchState.startBeats = std::clamp(startBeats, 0.0, lengthBeats);
+        punchState.endBeats = std::clamp(endBeats, 0.0, lengthBeats);
+        if (first)
+            punchState.inEnabled = punchState.outEnabled = true;
+    }
+    void setPunchEnabled(bool inEnabled, bool outEnabled) override {
+        if (!punchState.hasRegion)
+            return;
+        punchState.inEnabled = inEnabled;
+        punchState.outEnabled = outEnabled;
+    }
+    void clearPunch() override {
+        punchState = {};
+    }
+    std::vector<TimelineMarkerInfo> markers() const override {
+        return markerList;
+    }
+    int addMarker(double positionBeats, const juce::String& name,
+                  std::optional<std::uint32_t> colourArgb) override {
+        const auto position = std::clamp(positionBeats, 0.0, lengthBeats);
+        for (const auto& marker : markerList)
+            if (std::abs(marker.positionBeats - position) < 1e-6)
+                return marker.id;
+        TimelineMarkerInfo marker;
+        marker.id = nextMarkerId++;
+        marker.positionBeats = position;
+        marker.name = name.isNotEmpty() ? name : "Marker " + juce::String(marker.id);
+        if (colourArgb)
+            marker.colourArgb = *colourArgb;
+        markerList.push_back(marker);
+        sortMarkers();
+        return marker.id;
+    }
+    bool updateMarker(const TimelineMarkerInfo& marker) override {
+        const auto found = std::ranges::find(markerList, marker.id, &TimelineMarkerInfo::id);
+        if (found == markerList.end())
+            return false;
+        *found = marker;
+        found->positionBeats = std::clamp(marker.positionBeats, 0.0, lengthBeats);
+        sortMarkers();
+        return true;
+    }
+    bool removeMarker(int markerId) override {
+        return std::erase_if(markerList, [markerId](const TimelineMarkerInfo& marker) {
+                   return marker.id == markerId;
+               }) > 0;
+    }
+
+  private:
+    void sortMarkers() {
+        std::ranges::sort(markerList, {}, &TimelineMarkerInfo::positionBeats);
+    }
+};
+
 class MockMagdaApi : public MagdaApi {
   public:
     MockSelectionApi selection_;
@@ -2121,6 +2202,7 @@ class MockMagdaApi : public MagdaApi {
     MockDeviceApi devices_;
     MockGrooveApi grooves_;
     MockSettingsApi settings_;
+    MockTimelineApi timeline_;
 
     SelectionApi& selection() override {
         return selection_;
@@ -2166,6 +2248,9 @@ class MockMagdaApi : public MagdaApi {
     }
     SettingsApi& settings() override {
         return settings_;
+    }
+    TimelineApi& timeline() override {
+        return timeline_;
     }
 };
 

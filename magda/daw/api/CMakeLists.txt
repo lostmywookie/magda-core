@@ -25,6 +25,7 @@ target_sources(magda_daw PRIVATE
     remote_parameter_handlers.cpp
     remote_sidechain_handlers.cpp
     remote_settings_handlers.cpp
+    remote_timeline_handlers.cpp
     remote_speech_analysis.cpp
     remote_speech_to_text.cpp
     remote_scopes.cpp
@@ -73,6 +74,8 @@ target_sources(magda_daw PRIVATE
     plugin_api_live.hpp
     settings_api.hpp
     settings_api_live.hpp
+    timeline_api.hpp
+    timeline_api_live.hpp
     groove_api.hpp
     groove_api_live.hpp
     remote_api.hpp

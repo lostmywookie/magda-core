@@ -159,6 +159,10 @@ TransportPanel::~TransportPanel() {
         button->setLookAndFeel(nullptr);
 }
 
+void TransportPanel::setMetronomeEnabled(bool enabled) {
+    metronomeButton->setActive(enabled);
+}
+
 void TransportPanel::toggleMetronome() {
     const bool enabled = !metronomeButton->isActive();
     metronomeButton->setActive(enabled);

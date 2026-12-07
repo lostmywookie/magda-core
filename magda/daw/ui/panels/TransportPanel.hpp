@@ -95,6 +95,8 @@ class TransportPanel : public juce::Component,
     void setTimeSignature(int numerator, int denominator);
     void setSnapEnabled(bool enabled);
     void setCountInMode(int mode);
+    /** Show the metronome as on or off without telling anyone: the caller already set it. */
+    void setMetronomeEnabled(bool enabled);
     void setGridQuantize(bool autoGrid, int numerator, int denominator, bool isBars = false);
     void setPunchRegion(double startTime, double endTime, bool punchInEnabled,
                         bool punchOutEnabled);

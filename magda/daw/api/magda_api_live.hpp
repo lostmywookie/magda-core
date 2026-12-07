@@ -15,6 +15,7 @@
 #include "project_api_live.hpp"
 #include "selection_api_live.hpp"
 #include "settings_api_live.hpp"
+#include "timeline_api_live.hpp"
 #include "session_api_live.hpp"
 #include "track_api_live.hpp"
 #include "transport_api_live.hpp"
@@ -71,6 +72,14 @@ class MagdaApiLive : public MagdaApi {
     }
     SettingsApi& settings() override {
         return settings_;
+    }
+    TimelineApi& timeline() override {
+        return timeline_;
+    }
+
+    /** Wire the metronome, punch region and markers to the application's timeline. */
+    void setTimelineHooks(TimelineApiLive::Hooks hooks) {
+        timeline_.setHooks(std::move(hooks));
     }
 
     /** Wire the MidiBridge into the live MidiApi. Owned externally by the
@@ -156,6 +165,7 @@ class MagdaApiLive : public MagdaApi {
     DeviceApiLive devices_;
     GrooveApiLive grooves_;
     SettingsApiLive settings_;
+    TimelineApiLive timeline_;
 };
 
 }  // namespace magda

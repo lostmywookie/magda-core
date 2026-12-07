@@ -1317,6 +1317,89 @@ void MainWindow::MainComponent::setupAudioEngineCallbacks(AudioEngine* engine) {
             mainView->getTimelineController().dispatch(
                 SetLoopRegionBeatsEvent{startBeats, endBeats, false});
         });
+        // The metronome, the punch region and the markers go the way the transport bar
+        // and the ruler send them, so the window shows what a remote front end set.
+        live->setTimelineHooks({
+            .metronome =
+                [engine] {
+                    return magda::MetronomeState{engine->isMetronomeEnabled(),
+                                                 engine->getCountInMode()};
+                },
+            .setMetronome =
+                [this, engine](const magda::MetronomeState& state) {
+                    engine->setMetronomeEnabled(state.enabled);
+                    engine->setCountInMode(state.countInMode);
+                    if (transportPanel) {
+                        transportPanel->setMetronomeEnabled(state.enabled);
+                        transportPanel->setCountInMode(state.countInMode);
+                    }
+                },
+            .punch =
+                [this] {
+                    const auto& punch = mainView->getTimelineController().getState().punch;
+                    magda::PunchState state;
+                    state.hasRegion = punch.isValid();
+                    if (state.hasRegion) {
+                        state.startBeats = punch.startBeats;
+                        state.endBeats = punch.endBeats;
+                        state.inEnabled = punch.punchInEnabled;
+                        state.outEnabled = punch.punchOutEnabled;
+                    }
+                    return state;
+                },
+            .setPunchRegion =
+                [this](double startBeats, double endBeats) {
+                    mainView->getTimelineController().dispatch(
+                        SetPunchRegionBeatsEvent{startBeats, endBeats});
+                },
+            .setPunchEnabled =
+                [this](bool inEnabled, bool outEnabled) {
+                    auto& timeline = mainView->getTimelineController();
+                    timeline.dispatch(SetPunchInEnabledEvent{inEnabled});
+                    timeline.dispatch(SetPunchOutEnabledEvent{outEnabled});
+                },
+            .clearPunch =
+                [this] { mainView->getTimelineController().dispatch(ClearPunchRegionEvent{}); },
+            .markers =
+                [this] {
+                    std::vector<magda::TimelineMarkerInfo> markers;
+                    for (const auto& marker : mainView->getTimelineController().getState().markers)
+                        markers.push_back({marker.id, marker.positionBeats, marker.name,
+                                           static_cast<std::uint32_t>(marker.colour.getARGB())});
+                    return markers;
+                },
+            .addMarker =
+                [this](double positionBeats, const juce::String& name,
+                       std::optional<std::uint32_t> colourArgb) {
+                    auto& timeline = mainView->getTimelineController();
+                    AddMarkerBeatsEvent event{positionBeats, name};
+                    if (colourArgb)
+                        event.colour = juce::Colour(*colourArgb);
+                    timeline.dispatch(event);
+                    // The new marker, or the one that was already at that place, is selected.
+                    return timeline.getState().selectedMarkerId;
+                },
+            .updateMarker =
+                [this](const magda::TimelineMarkerInfo& marker) {
+                    auto& timeline = mainView->getTimelineController();
+                    if (!std::ranges::contains(timeline.getState().markers, marker.id,
+                                               &TimelineMarker::id))
+                        return false;
+                    timeline.dispatch(UpdateMarkerEvent{marker.id, marker.positionBeats,
+                                                        marker.name,
+                                                        juce::Colour(marker.colourArgb)});
+                    return true;
+                },
+            .removeMarker =
+                [this](int markerId) {
+                    auto& timeline = mainView->getTimelineController();
+                    if (!std::ranges::contains(timeline.getState().markers, markerId,
+                                               &TimelineMarker::id))
+                        return false;
+                    timeline.dispatch(RemoveMarkerEvent{markerId});
+                    return true;
+                },
+        });
     }
 
     // Wire transport callbacks - just dispatch events, TimelineController notifies audio engine

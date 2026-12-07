@@ -249,5 +249,16 @@ HandlerResult pluginScanStart(MagdaApi&, const juce::var&, const RequestContext&
 HandlerResult pluginScanCancel(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult pluginScanSetOptions(MagdaApi&, const juce::var&, const RequestContext&);
 
+// The transport bar and the ruler: metronome, count-in, punch region, markers
+HandlerResult metronomeGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult metronomeSet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult punchGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult punchSet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult punchClear(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult markersList(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult markersCreate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult markersUpdate(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult markersRemove(MagdaApi&, const juce::var&, const RequestContext&);
+
 }  // namespace remote::handlers
 }  // namespace magda

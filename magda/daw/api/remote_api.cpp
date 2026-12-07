@@ -5124,6 +5124,120 @@ OperationRegistry::OperationRegistry() {
         })json"),
         pluginScanSchema);
 
+    // -----------------------------------------------------------------------
+    // The transport bar and the ruler: metronome, count-in, punch region, markers.
+    //
+    // What a recording needs besides the record button, and the named places of a
+    // song. The window keeps none of it in the undo history, so these are control
+    // operations. Markers are saved with the project and mark it unsaved; the
+    // metronome, the count-in and the punch region are the running application's.
+    // -----------------------------------------------------------------------
+
+    const auto metronomeSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "enabled":{"type":"boolean"},
+            "countIn":{"type":"string","enum":["none","1_bar","2_bars","2_beats","1_beat"]}
+        },
+        "required":["enabled","countIn"],"additionalProperties":false
+    })json");
+    add("metronome.get", "Get whether the metronome clicks and what is counted in before recording",
+        OperationAccess::Read, &handlers::metronomeGet, emptyObjectSchema(), metronomeSchema);
+    add("metronome.set",
+        "Switch the metronome on or off, or choose the count-in before a recording; a field "
+        "left out keeps its value",
+        OperationAccess::Control, &handlers::metronomeSet, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "enabled":{"type":"boolean"},
+                "countIn":{"type":"string","enum":["none","1_bar","2_bars","2_beats","1_beat"]}
+            },
+            "additionalProperties":false
+        })json"),
+        metronomeSchema);
+
+    const auto punchSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "region":{"anyOf":[{"type":"null"},{
+                "type":"object",
+                "properties":{
+                    "startBeats":{"type":"number","minimum":0},
+                    "endBeats":{"type":"number","minimum":0}
+                },
+                "required":["startBeats","endBeats"],"additionalProperties":false
+            }]},
+            "inEnabled":{"type":"boolean"},
+            "outEnabled":{"type":"boolean"}
+        },
+        "required":["region","inEnabled","outEnabled"],"additionalProperties":false
+    })json");
+    add("punch.get", "Get the punch region and whether recording starts and ends at it",
+        OperationAccess::Read, &handlers::punchGet, emptyObjectSchema(), punchSchema);
+    add("punch.set",
+        "Set the punch region (both beats together), or whether recording starts at its start "
+        "and ends at its end; a first region switches both on",
+        OperationAccess::Control, &handlers::punchSet, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "startBeats":{"type":"number","minimum":0},
+                "endBeats":{"type":"number","minimum":0},
+                "inEnabled":{"type":"boolean"},
+                "outEnabled":{"type":"boolean"}
+            },
+            "additionalProperties":false
+        })json"),
+        punchSchema);
+    add("punch.clear", "Remove the punch region", OperationAccess::Control, &handlers::punchClear,
+        emptyObjectSchema(), punchSchema);
+
+    const auto markerSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "id":{"type":"integer","minimum":1},
+            "positionBeats":{"type":"number","minimum":0},
+            "name":{"type":"string"},
+            "colourArgb":{"type":"integer","minimum":0,"maximum":4294967295}
+        },
+        "required":["id","positionBeats","name","colourArgb"],"additionalProperties":false
+    })json");
+    auto markerListSchema = parseSchema(R"json({"type":"array"})json");
+    markerListSchema.getDynamicObject()->setProperty("items", markerSchema);
+    add("markers.list", "List the timeline markers in order of position", OperationAccess::Read,
+        &handlers::markersList, emptyObjectSchema(), markerListSchema);
+    add("markers.create",
+        "Add a timeline marker; where one already is, that marker is answered instead. Not an "
+        "undo step",
+        OperationAccess::Control, &handlers::markersCreate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "positionBeats":{"type":"number","minimum":0},
+                "name":{"type":"string","maxLength":256},
+                "colourArgb":{"type":"integer","minimum":0,"maximum":4294967295}
+            },
+            "required":["positionBeats"],"additionalProperties":false
+        })json"),
+        markerSchema);
+    add("markers.update", "Move, rename or recolour a timeline marker. Not an undo step",
+        OperationAccess::Control, &handlers::markersUpdate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "markerId":{"type":"integer","minimum":1},
+                "positionBeats":{"type":"number","minimum":0},
+                "name":{"type":"string","minLength":1,"maxLength":256},
+                "colourArgb":{"type":"integer","minimum":0,"maximum":4294967295}
+            },
+            "required":["markerId"],"additionalProperties":false
+        })json"),
+        markerSchema);
+    add("markers.remove", "Remove a timeline marker and answer the ones left. Not an undo step",
+        OperationAccess::Control, &handlers::markersRemove, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"markerId":{"type":"integer","minimum":1}},
+            "required":["markerId"],"additionalProperties":false
+        })json"),
+        markerListSchema);
+
     add("batch.apply",
         "Apply up to 1024 content edits as one undo step, or none if any fails; a step may use "
         "an earlier step's id as {\"$ref\":\"N.id\"}, or an item of its list as "
@@ -5372,6 +5486,15 @@ OperationRegistry::OperationRegistry() {
         {"pluginScan.start", Scope::Settings},
         {"pluginScan.cancel", Scope::Settings},
         {"pluginScan.setOptions", Scope::Settings},
+
+        // How a recording is made is the transport's; the named places of a song
+        // are project content.
+        {"metronome.set", Scope::Transport},
+        {"punch.set", Scope::Transport},
+        {"punch.clear", Scope::Transport},
+        {"markers.create", Scope::Edit},
+        {"markers.update", Scope::Edit},
+        {"markers.remove", Scope::Edit},
         {"batch.apply", Scope::Edit},
     };
 

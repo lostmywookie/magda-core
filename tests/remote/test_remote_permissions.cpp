@@ -454,6 +454,7 @@ TEST_CASE("Each write scope admits only its own operations", "[remote][permissio
         {"session.stopAll", emptyInput(), Scope::Session},
         {"history.undo", emptyInput(), Scope::Edit},
         {"pluginScan.cancel", emptyInput(), Scope::Settings},
+        {"punch.clear", emptyInput(), Scope::Transport},
     };
 
     for (const auto& testCase : cases) {
