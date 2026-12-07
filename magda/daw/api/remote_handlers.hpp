@@ -158,6 +158,7 @@ HandlerResult macrosList(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult macrosSetValue(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult macrosLink(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult macrosUnlink(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult macrosRename(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult racksCreate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult racksRemove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult racksSetBypassed(MagdaApi&, const juce::var&, const RequestContext&);

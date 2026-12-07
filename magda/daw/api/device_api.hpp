@@ -145,6 +145,7 @@ struct DeviceModUpdate {
     std::optional<bool> tempoSync;
     std::optional<SyncDivision> syncDivision;
     std::optional<bool> oneShot;
+    std::optional<LFOTriggerMode> triggerMode;
     std::optional<float> attackMs;
     std::optional<float> decayMs;
     std::optional<float> sustain;
@@ -390,6 +391,10 @@ class DeviceApi {
                                  int parameterIndex, float amount, bool bipolar) = 0;
     virtual bool unlinkDeviceMacro(const ChainNodePath& devicePath, int macroIndex,
                                    int parameterIndex) = 0;
+    /** Not pure, so an implementation written before macros had names to set still builds. */
+    virtual bool setDeviceMacroName(const ChainNodePath&, int, const juce::String&) {
+        return false;
+    }
 };
 
 }  // namespace magda

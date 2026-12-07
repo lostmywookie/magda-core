@@ -1026,6 +1026,7 @@ const juce::var& deviceModSchema() {
             "tempoSync":{"type":"boolean"},
             "syncDivision":{"type":"integer"},
             "oneShot":{"type":"boolean"},
+            "triggerMode":{"type":"string","enum":["free","transport","midi","audio"]},
             "attackMs":{"type":"number"},
             "decayMs":{"type":"number"},
             "sustain":{"type":"number"},
@@ -1038,7 +1039,8 @@ const juce::var& deviceModSchema() {
             }}
         },
         "required":["modId","name","type","waveform","enabled","rate","tempoSync",
-                    "syncDivision","oneShot","attackMs","decayMs","sustain","releaseMs","links"],
+                    "syncDivision","oneShot","triggerMode","attackMs","decayMs","sustain",
+                    "releaseMs","links"],
         "additionalProperties":false
     })json");
     return value;
@@ -4265,6 +4267,7 @@ OperationRegistry::OperationRegistry() {
             "enabled":{"type":"boolean"},"tempoSync":{"type":"boolean"},
             "syncDivision":{"type":"integer","enum":[1,2,3,4,6,8,12,16,24,32,33,48,66,132,200,264,400,528,800,1600]},
             "oneShot":{"type":"boolean"},
+            "triggerMode":{"type":"string","enum":["free","transport","midi","audio"]},
             "attackMs":{"type":"number","minimum":0,"maximum":30000},
             "decayMs":{"type":"number","minimum":0,"maximum":30000},
             "sustain":{"type":"number","minimum":0,"maximum":1},
@@ -4286,6 +4289,7 @@ OperationRegistry::OperationRegistry() {
             "enabled":{"type":"boolean"},"tempoSync":{"type":"boolean"},
             "syncDivision":{"type":"integer","enum":[1,2,3,4,6,8,12,16,24,32,33,48,66,132,200,264,400,528,800,1600]},
             "oneShot":{"type":"boolean"},
+            "triggerMode":{"type":"string","enum":["free","transport","midi","audio"]},
             "attackMs":{"type":"number","minimum":0,"maximum":30000},
             "decayMs":{"type":"number","minimum":0,"maximum":30000},
             "sustain":{"type":"number","minimum":0,"maximum":1},
@@ -4353,6 +4357,13 @@ OperationRegistry::OperationRegistry() {
         "required":["devicePath","macroIndex","parameterIndex"],"additionalProperties":false
     })json"),
                            okResult);
+    addModulationOperation("macros.rename", "Name a device macro", OperationAccess::Write,
+                           &handlers::macrosRename, operationInputSchema(R"json({
+        "type":"object","properties":{"devicePath":{},"macroIndex":{"type":"integer","minimum":0},
+                                        "name":{"type":"string","maxLength":64}},
+        "required":["devicePath","macroIndex","name"],"additionalProperties":false
+    })json"),
+                           deviceMacroSchema());
     add("racks.create", "Create a rack on a track or inside a rack chain", OperationAccess::Write,
         &handlers::racksCreate, operationInputSchema(R"json({
             "type":"object",
@@ -5296,6 +5307,7 @@ OperationRegistry::OperationRegistry() {
         {"macros.setValue", Scope::Edit},
         {"macros.link", Scope::Edit},
         {"macros.unlink", Scope::Edit},
+        {"macros.rename", Scope::Edit},
         // Opening a plugin editor changes no project content, but it takes
         // over part of the user's screen — an edit-grade intrusion, not
         // something a read-only client should reach.

@@ -35,6 +35,7 @@
 #include "../core/controllers/BindingRegistry.hpp"
 #include "../engine/AudioEngine.hpp"
 #include "../engine/PluginService.hpp"
+#include "../project/ProjectManager.hpp"
 #include "../project/serialization/ProjectSerializer.hpp"
 #include "plugin_api_live.hpp"
 
@@ -1486,6 +1487,14 @@ bool validDepth(float amount) {
     return std::isfinite(amount) && amount >= -1.0f && amount <= 1.0f;
 }
 
+// Mods and macros are edited in TrackManager directly, not through undoable
+// commands, so nothing else tells the project it has unsaved work. Without
+// this a client that closes after "no unsaved changes" loses every modulator
+// and macro link made since the last save.
+void modulationEdited() {
+    ProjectManager::getInstance().markDirty();
+}
+
 }  // namespace
 
 std::vector<ModInfo> DeviceApiLive::getDeviceMods(const ChainNodePath& path) const {
@@ -1508,6 +1517,7 @@ ModId DeviceApiLive::createDeviceMod(const ChainNodePath& path, ModType type,
     manager.addMod(path, id, type, waveform);
     // addMod deliberately leaves the UI notification to its caller.
     manager.notifyTrackDevicesChanged(path.trackId);
+    modulationEdited();
     return id;
 }
 
@@ -1544,6 +1554,8 @@ bool DeviceApiLive::updateDeviceMod(const ChainNodePath& path, ModId id,
         manager.setModSyncDivision(path, id, *update.syncDivision);
     if (update.oneShot)
         manager.setModOneShot(path, id, *update.oneShot);
+    if (update.triggerMode)
+        manager.setModTriggerMode(path, id, *update.triggerMode);
     if (update.attackMs || update.decayMs || update.sustain || update.releaseMs) {
         ModInfo envelope = getDevice(path)->mods[static_cast<size_t>(id)];
         if (update.attackMs)
@@ -1556,6 +1568,7 @@ bool DeviceApiLive::updateDeviceMod(const ChainNodePath& path, ModId id,
             envelope.envReleaseMs = *update.releaseMs;
         manager.setModEnvelope(path, id, envelope);
     }
+    modulationEdited();
     return true;
 }
 
@@ -1564,6 +1577,7 @@ bool DeviceApiLive::removeDeviceMod(const ChainNodePath& path, ModId id) {
     if (!ownsModulation(path, device) || id < 0 || id >= static_cast<int>(device->mods.size()))
         return false;
     TrackManager::getInstance().removeMod(path, id);
+    modulationEdited();
     return true;
 }
 
@@ -1577,6 +1591,7 @@ bool DeviceApiLive::linkDeviceMod(const ChainNodePath& path, ModId id, int param
     auto& manager = TrackManager::getInstance();
     manager.setModLinkAmount(path, id, target, amount);
     manager.setModLinkBipolar(path, id, target, bipolar);
+    modulationEdited();
     return true;
 }
 
@@ -1588,6 +1603,7 @@ bool DeviceApiLive::unlinkDeviceMod(const ChainNodePath& path, ModId id, int par
     if (device->mods[static_cast<size_t>(id)].getLink(target) == nullptr)
         return false;
     TrackManager::getInstance().removeModLink(path, id, target);
+    modulationEdited();
     return true;
 }
 
@@ -1598,6 +1614,7 @@ bool DeviceApiLive::setDeviceMacroValue(const ChainNodePath& path, int index, fl
         value > 1.0f)
         return false;
     TrackManager::getInstance().setMacroValue(path, index, value);
+    modulationEdited();
     return true;
 }
 
@@ -1612,6 +1629,7 @@ bool DeviceApiLive::linkDeviceMacro(const ChainNodePath& path, int index, int pa
     auto& manager = TrackManager::getInstance();
     manager.setMacroLinkAmount(path, index, target, amount);
     manager.setMacroLinkBipolar(path, index, target, bipolar);
+    modulationEdited();
     return true;
 }
 
@@ -1624,6 +1642,18 @@ bool DeviceApiLive::unlinkDeviceMacro(const ChainNodePath& path, int index, int 
     if (device->macros[static_cast<size_t>(index)].getLink(target) == nullptr)
         return false;
     TrackManager::getInstance().removeMacroLink(path, index, target);
+    modulationEdited();
+    return true;
+}
+
+bool DeviceApiLive::setDeviceMacroName(const ChainNodePath& path, int index,
+                                       const juce::String& name) {
+    const auto* device = getDevice(path);
+    if (!ownsModulation(path, device) || index < 0 ||
+        index >= static_cast<int>(device->macros.size()))
+        return false;
+    TrackManager::getInstance().setMacroName(path, index, name);
+    modulationEdited();
     return true;
 }
 

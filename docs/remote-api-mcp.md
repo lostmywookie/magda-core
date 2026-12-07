@@ -96,7 +96,9 @@ match names, or `offset` and `limit` to page; indices stay the device's own), th
 (`type: "lfo"`, optional `waveform`, `rate`, `parameterIndex`, and `amount`),
 change it with `mods.update`, and use `mods.link` / `mods.unlink` or
 `macros.link` / `macros.unlink` to manage parameter targets. `mods.remove`
-deletes a mod; macros are fixed slots, so `macros.setValue` controls one.
+deletes a mod; macros are fixed slots, so `macros.setValue` controls one and
+`macros.rename` names it. A mod's `triggerMode` (`free`, `transport`, `midi`, `audio`) says what restarts it.
+None of these are undo steps, but each marks the project as having unsaved changes.
 Links to external plugin parameters require the same AI Agent opt-in as
 `devices.setParameter`. `devices.setParameters` takes a list of writes across
 devices, checks them all by the same rules first, and writes all or none (#3347).

@@ -88,7 +88,7 @@ TEST_CASE("Remote API registry is versioned, discoverable, and unique", "[remote
         REQUIRE(registry.find(name) != nullptr);
     for (const auto* name :
          {"mods.list", "mods.create", "mods.update", "mods.remove", "mods.link", "mods.unlink",
-          "macros.list", "macros.setValue", "macros.link", "macros.unlink"})
+          "macros.list", "macros.setValue", "macros.link", "macros.unlink", "macros.rename"})
         REQUIRE(registry.find(name) != nullptr);
     REQUIRE(registry.find("session.launchClip") != nullptr);
     for (const auto* name : {"session.createScene", "session.updateScene", "session.moveScene",
@@ -827,7 +827,8 @@ TEST_CASE("Device modulation reads and writes declare their scopes",
         CHECK(operation->requiredScope == Scope::Read);
     }
     for (const auto* name : {"mods.create", "mods.update", "mods.remove", "mods.link",
-                             "mods.unlink", "macros.setValue", "macros.link", "macros.unlink"}) {
+                             "mods.unlink", "macros.setValue", "macros.link", "macros.unlink",
+                             "macros.rename"}) {
         const auto* operation = registry.find(name);
         REQUIRE(operation != nullptr);
         CHECK(operation->access == OperationAccess::Write);

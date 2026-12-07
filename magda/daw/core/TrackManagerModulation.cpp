@@ -392,8 +392,16 @@ void TrackManager::removeMod(const ChainNodePath& path, int modIndex) {
     auto& mods = *node.mods;
     mods.erase(mods.begin() + modIndex);
     for (int i = modIndex; i < static_cast<int>(mods.size()); ++i) {
+        // A default name carries the slot number, so it follows the slot. A name
+        // the user typed is theirs and stays.
+        const auto oldSlot = mods[i].id;
+        const bool wasCurve = mods[i].name == "Curve " + juce::String(oldSlot + 1);
+        const bool wasDefault = mods[i].name == ModInfo::getDefaultName(oldSlot, mods[i].type);
         mods[i].id = i;
-        mods[i].name = ModInfo::getDefaultName(i, mods[i].type);
+        if (wasCurve)
+            mods[i].name = "Curve " + juce::String(i + 1);
+        else if (wasDefault)
+            mods[i].name = ModInfo::getDefaultName(i, mods[i].type);
     }
     // Async notify so the caller can unwind before rebuild.
     auto trackId = path.trackId;

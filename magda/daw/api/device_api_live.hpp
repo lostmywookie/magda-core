@@ -62,6 +62,8 @@ class DeviceApiLive : public DeviceApi {
                          float amount, bool bipolar) override;
     bool unlinkDeviceMacro(const ChainNodePath& devicePath, int macroIndex,
                            int parameterIndex) override;
+    bool setDeviceMacroName(const ChainNodePath& devicePath, int macroIndex,
+                            const juce::String& name) override;
 };
 
 }  // namespace magda

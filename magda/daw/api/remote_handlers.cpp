@@ -3498,6 +3498,30 @@ LFOWaveform waveformFromName(const juce::String& name) {
     return LFOWaveform::Sine;
 }
 
+const char* triggerModeName(LFOTriggerMode mode) {
+    switch (mode) {
+        case LFOTriggerMode::Free:
+            return "free";
+        case LFOTriggerMode::Transport:
+            return "transport";
+        case LFOTriggerMode::MIDI:
+            return "midi";
+        case LFOTriggerMode::Audio:
+            return "audio";
+    }
+    return "free";
+}
+
+LFOTriggerMode triggerModeFromName(const juce::String& name) {
+    if (name == "transport")
+        return LFOTriggerMode::Transport;
+    if (name == "midi")
+        return LFOTriggerMode::MIDI;
+    if (name == "audio")
+        return LFOTriggerMode::Audio;
+    return LFOTriggerMode::Free;
+}
+
 juce::var modJson(const ModInfo& mod) {
     auto* object = new juce::DynamicObject();
     object->setProperty("modId", mod.id);
@@ -3509,6 +3533,7 @@ juce::var modJson(const ModInfo& mod) {
     object->setProperty("tempoSync", mod.tempoSync);
     object->setProperty("syncDivision", static_cast<int>(mod.syncDivision));
     object->setProperty("oneShot", mod.oneShot);
+    object->setProperty("triggerMode", triggerModeName(mod.triggerMode));
     object->setProperty("attackMs", mod.envAttackMs);
     object->setProperty("decayMs", mod.envDecayMs);
     object->setProperty("sustain", mod.envSustain);
@@ -3561,6 +3586,8 @@ DeviceModUpdate modUpdateFrom(const juce::var& input) {
         update.syncDivision = static_cast<SyncDivision>(readInt(input, "syncDivision"));
     if (has(input, "oneShot"))
         update.oneShot = readBool(input, "oneShot");
+    if (has(input, "triggerMode"))
+        update.triggerMode = triggerModeFromName(input["triggerMode"].toString());
     if (has(input, "attackMs"))
         update.attackMs = static_cast<float>(readDouble(input, "attackMs"));
     if (has(input, "decayMs"))
@@ -3675,7 +3702,8 @@ HandlerResult modsUpdate(MagdaApi& api, const juce::var& input, const RequestCon
     if (!validModUpdate(update))
         return HandlerResult::fail(ErrorCode::ValidationFailed, "mod settings are out of range");
     if (!update.name && !update.type && !update.waveform && !update.rate && !update.enabled &&
-        !update.tempoSync && !update.syncDivision && !update.oneShot && !update.attackMs &&
+        !update.tempoSync && !update.syncDivision && !update.oneShot && !update.triggerMode &&
+        !update.attackMs &&
         !update.decayMs && !update.sustain && !update.releaseMs)
         return HandlerResult::fail(ErrorCode::ValidationFailed, "no mod settings to update");
     if (!api.devices().updateDeviceMod(*path, id, update))
@@ -3782,6 +3810,19 @@ HandlerResult macrosUnlink(MagdaApi& api, const juce::var& input, const RequestC
                                          readInt(input, "parameterIndex")))
         return HandlerResult::fail(ErrorCode::NotFound, "macro link not found");
     return HandlerResult::ok(acceptedResult());
+}
+
+HandlerResult macrosRename(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    const auto path = modulationPath(input);
+    if (!path)
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "devicePath does not resolve");
+    if (auto error = modulationOwnerError(api, *path))
+        return *error;
+    const auto id = readInt(input, "macroIndex");
+    if (!api.devices().setDeviceMacroName(*path, id, input["name"].toString()))
+        return notFound("macro", id);
+    return HandlerResult::ok(
+        macroJson(api.devices().getDeviceMacros(*path)[static_cast<size_t>(id)]));
 }
 
 namespace {
