@@ -62242,7 +62242,7 @@
     },
     {
       "name": "controllers.list",
-      "summary": "List the hardware controllers, the profiles one can be made from, and the MIDI inputs that are there",
+      "summary": "List the hardware controllers, the profiles one can be made from, the MIDI inputs that are there, and the folder the user's own profiles are kept in",
       "paramStructure": "by-name",
       "params": [],
       "result": {
@@ -62352,7 +62352,13 @@
               "minimum": -2147483648,
               "maximum": 2147483647
             },
+            "profilesFolder": {
+              "type": "string"
+            },
             "id": {
+              "type": "string"
+            },
+            "profileId": {
               "type": "string"
             }
           },
@@ -62360,7 +62366,8 @@
             "controllers",
             "profiles",
             "inputs",
-            "revision"
+            "revision",
+            "profilesFolder"
           ],
           "additionalProperties": false
         }
@@ -62525,7 +62532,13 @@
               "minimum": -2147483648,
               "maximum": 2147483647
             },
+            "profilesFolder": {
+              "type": "string"
+            },
             "id": {
+              "type": "string"
+            },
+            "profileId": {
               "type": "string"
             }
           },
@@ -62533,7 +62546,8 @@
             "controllers",
             "profiles",
             "inputs",
-            "revision"
+            "revision",
+            "profilesFolder"
           ],
           "additionalProperties": false
         }
@@ -62705,7 +62719,13 @@
               "minimum": -2147483648,
               "maximum": 2147483647
             },
+            "profilesFolder": {
+              "type": "string"
+            },
             "id": {
+              "type": "string"
+            },
+            "profileId": {
               "type": "string"
             }
           },
@@ -62713,7 +62733,187 @@
             "controllers",
             "profiles",
             "inputs",
-            "revision"
+            "revision",
+            "profilesFolder"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "controllers.importProfile",
+      "summary": "Keep a controller profile file at an absolute path among the user's own profiles and list it; the answer names it in profileId. A profile the user has already is replaced only with overwrite",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        {
+          "name": "overwrite",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "controllers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "vendor": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
+                  },
+                  "inputPort": {
+                    "type": "string"
+                  },
+                  "inputPortName": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "bindingCount": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "vendor",
+                  "profileId",
+                  "inputPort",
+                  "inputPortName",
+                  "enabled",
+                  "connected",
+                  "bindingCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "profiles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "vendor": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "controlCount": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "id",
+                  "vendor",
+                  "name",
+                  "controlCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "profilesFolder": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "profileId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "controllers",
+            "profiles",
+            "inputs",
+            "revision",
+            "profilesFolder"
           ],
           "additionalProperties": false
         }
@@ -62870,7 +63070,13 @@
               "minimum": -2147483648,
               "maximum": 2147483647
             },
+            "profilesFolder": {
+              "type": "string"
+            },
             "id": {
+              "type": "string"
+            },
+            "profileId": {
               "type": "string"
             }
           },
@@ -62878,7 +63084,8 @@
             "controllers",
             "profiles",
             "inputs",
-            "revision"
+            "revision",
+            "profilesFolder"
           ],
           "additionalProperties": false
         }
@@ -62915,7 +63122,7 @@
     },
     {
       "name": "bindings.list",
-      "summary": "List what controller controls are bound to: the learned bindings of the project and the bindings of the controllers; target is null where it cannot be told right now",
+      "summary": "List what controller controls are bound to: the learned bindings of the project and the bindings of the controllers; target is null where it cannot be told right now, and the target of a send's level carries sendId, the send's id in sends.list",
       "paramStructure": "by-name",
       "params": [],
       "result": {
@@ -63268,6 +63475,235 @@
       "x-transport-scoped": false
     },
     {
+      "name": "bindings.update",
+      "summary": "Change how a binding turns what its control sends into a value: the mode (a knob that sends positions, one that sends steps, or a button that toggles), the range (max below min inverts) and the curve; a field left out keeps its value. A rule of a controller's profile cannot be changed",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "absolute",
+              "relative_2scomp",
+              "relative_signmag",
+              "relative_binoff",
+              "toggle"
+            ],
+            "maxLength": 16384
+          }
+        },
+        {
+          "name": "min",
+          "required": false,
+          "schema": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        {
+          "name": "max",
+          "required": false,
+          "schema": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        {
+          "name": "curve",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "log",
+              "exp",
+              "scurve"
+            ],
+            "maxLength": 16384
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bindings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "project",
+                      "global"
+                    ]
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "midi",
+                          "osc"
+                        ]
+                      },
+                      "port": {
+                        "type": "string"
+                      },
+                      "controllerId": {
+                        "type": "string"
+                      },
+                      "controllerName": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "channel": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "number": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "oscAddress": {
+                        "type": "string"
+                      },
+                      "oscArgIndex": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "port",
+                      "controllerId",
+                      "controllerName",
+                      "message",
+                      "channel",
+                      "number",
+                      "oscAddress",
+                      "oscArgIndex"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "targetKind": {
+                    "type": "string",
+                    "enum": [
+                      "control",
+                      "alias",
+                      "resolver"
+                    ]
+                  },
+                  "targetName": {
+                    "type": "string"
+                  },
+                  "target": {
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "curve": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "scope",
+                  "source",
+                  "targetKind",
+                  "targetName",
+                  "target",
+                  "label",
+                  "mode",
+                  "min",
+                  "max",
+                  "curve"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "bindings",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
       "name": "bindings.clear",
       "summary": "Remove what was learned for a target; removed says how many bindings went",
       "paramStructure": "by-name",
@@ -63313,6 +63749,11 @@
                 "type": "integer",
                 "minimum": -1,
                 "maximum": 2147483647
+              },
+              "sendId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
               }
             },
             "required": [
@@ -63558,7 +63999,7 @@
     },
     {
       "name": "midiLearn.begin",
-      "summary": "Arm a target: the next controller control that moves is bound to it, in place of what was armed before",
+      "summary": "Arm a target: the next controller control that moves is bound to it, in place of what was armed before. A send's level is named by the track's path and sendId, the send's id from sends.list",
       "paramStructure": "by-name",
       "params": [
         {
@@ -63602,6 +64043,11 @@
                 "type": "integer",
                 "minimum": -1,
                 "maximum": 2147483647
+              },
+              "sendId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
               }
             },
             "required": [

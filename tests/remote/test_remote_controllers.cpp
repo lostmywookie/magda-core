@@ -228,6 +228,100 @@ TEST_CASE("bindings.remove and bindings.clear", "[remote][controllers]") {
     REQUIRE(api.controllers_.cleared.size() == 2);
 }
 
+TEST_CASE("bindings.update changes the mode, the range and the curve", "[remote][controllers]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    auto rule = learned("b2", ControlTarget::tempo(), 21);
+    rule.targetKind = "resolver";
+    rule.controllerId = "c1";
+    api.controllers_.bound.bindings = {learned("b1", ControlTarget::tempo(), 7), rule};
+
+    const auto updated = run(service, "bindings.update",
+                             object({{"id", "b1"},
+                                     {"mode", "relative_binoff"},
+                                     {"min", 0.25},
+                                     {"max", 0.75},
+                                     {"curve", "scurve"}}));
+    REQUIRE(updated.ok);
+    REQUIRE(matchesSchema(updated, "bindings.update"));
+    const auto& first = updated.result["bindings"][0];
+    CHECK(first["mode"].toString() == "relative_binoff");
+    CHECK(static_cast<double>(first["min"]) == 0.25);
+    CHECK(static_cast<double>(first["max"]) == 0.75);
+    CHECK(first["curve"].toString() == "scurve");
+
+    // One field: the others keep their values. A range the other way round inverts.
+    const auto inverted = run(service, "bindings.update", object({{"id", "b1"}, {"max", 0.0}}));
+    REQUIRE(inverted.ok);
+    CHECK(inverted.result["bindings"][0]["mode"].toString() == "relative_binoff");
+    CHECK(static_cast<double>(inverted.result["bindings"][0]["min"]) == 0.25);
+    CHECK(static_cast<double>(inverted.result["bindings"][0]["max"]) == 0.0);
+
+    // The same again changes nothing.
+    const auto revision = api.controllers_.bound.revision;
+    REQUIRE(run(service, "bindings.update", object({{"id", "b1"}, {"max", 0.0}})).ok);
+    CHECK(api.controllers_.bound.revision == revision);
+
+    CHECK(run(service, "bindings.update", object({{"id", "b1"}})).error.code ==
+          ErrorCode::ValidationFailed);
+    CHECK(run(service, "bindings.update", object({{"id", "b1"}, {"mode", "sideways"}}))
+              .error.code == ErrorCode::ValidationFailed);
+    CHECK(run(service, "bindings.update", object({{"id", "b1"}, {"min", 1.5}})).error.code ==
+          ErrorCode::ValidationFailed);
+    CHECK(run(service, "bindings.update", object({{"id", "nope"}, {"min", 0.5}})).error.code ==
+          ErrorCode::NotFound);
+    // A rule a profile brought is the profile's.
+    CHECK(run(service, "bindings.update", object({{"id", "b2"}, {"min", 0.5}})).error.code ==
+          ErrorCode::Conflict);
+    CHECK(api.controllers_.bound.bindings[1].min == 0.0f);
+}
+
+TEST_CASE("controllers.importProfile keeps a profile file", "[remote][controllers]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    RemoteApiService service(api);
+    api.controllers_.view.profilesFolder = "C:/Data/controllers";
+
+    const auto listed = run(service, "controllers.list", emptyInput());
+    REQUIRE(listed.ok);
+    REQUIRE(matchesSchema(listed, "controllers.list"));
+    CHECK(listed.result["profilesFolder"].toString() == "C:/Data/controllers");
+
+    const auto path = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("my-surface.json")
+                          .getFullPathName();
+    const auto imported = run(service, "controllers.importProfile", object({{"path", path}}));
+    REQUIRE(imported.ok);
+    REQUIRE(matchesSchema(imported, "controllers.importProfile"));
+    CHECK(imported.result["profileId"].toString() == "imported.profile");
+    CHECK(count(imported, "profiles") == 1);
+    CHECK(api.controllers_.importedFile.getFullPathName() == path);
+    CHECK_FALSE(api.controllers_.importedOverwrite);
+
+    CHECK(run(service, "controllers.importProfile", object({{"path", "relative.json"}}))
+              .error.code == ErrorCode::ValidationFailed);
+
+    api.controllers_.importAnswer = {ProfileImport::Status::Exists, "imported.profile",
+                                     "there is a profile imported.profile already"};
+    const auto exists = run(service, "controllers.importProfile", object({{"path", path}}));
+    CHECK(exists.error.code == ErrorCode::Conflict);
+    api.controllers_.importAnswer = {ProfileImport::Status::Imported, "imported.profile", {}};
+    REQUIRE(run(service, "controllers.importProfile",
+                object({{"path", path}, {"overwrite", true}}))
+                .ok);
+    CHECK(api.controllers_.importedOverwrite);
+
+    api.controllers_.importAnswer = {ProfileImport::Status::Invalid, {},
+                                     "the profile is not valid: no controls"};
+    const auto invalid = run(service, "controllers.importProfile", object({{"path", path}}));
+    CHECK(invalid.error.code == ErrorCode::ValidationFailed);
+    CHECK(invalid.error.message.contains("no controls"));
+    api.controllers_.importAnswer = {ProfileImport::Status::NotFound, {}, "there is no file"};
+    CHECK(run(service, "controllers.importProfile", object({{"path", path}})).error.code ==
+          ErrorCode::NotFound);
+}
+
 TEST_CASE("midiLearn arms a target and lets it go", "[remote][controllers]") {
     const MessageThreadRelaxation relaxation;
     MockMagdaApi api;
@@ -262,6 +356,43 @@ TEST_CASE("midiLearn arms a target and lets it go", "[remote][controllers]") {
     // A refused request leaves what was armed.
     REQUIRE(api.controllers_.learning.name == "Speed");
 
+    // A send is learned by its bus; one the track does not have is not there.
+    api.tracks_.tracks.front().sends.push_back(SendInfo{.busIndex = 2});
+    const auto sendTarget = [](int bus) {
+        return object({{"kind", "send_level"},
+                       {"devicePath", toJson(makeDevicePathDto(ChainNodePath::trackLevel(3)))},
+                       {"sendBusIndex", bus}});
+    };
+    const auto send = run(service, "midiLearn.begin", object({{"target", sendTarget(2)}}));
+    REQUIRE(send.ok);
+    REQUIRE(send.result["target"]["kind"].toString() == "send_level");
+    REQUIRE(static_cast<int>(send.result["target"]["sendBusIndex"]) == 2);
+    REQUIRE(send.result["name"].toString() == juce::String::fromUTF8("Bass \xe2\x80\xba Send 3"));
+    REQUIRE(run(service, "midiLearn.begin", object({{"target", sendTarget(0)}})).error.code ==
+            ErrorCode::NotFound);
+    REQUIRE(api.controllers_.learning.name == juce::String::fromUTF8("Bass \xe2\x80\xba Send 3"));
+
+    // A client knows a send by its id, not by its bus.
+    const auto sendById = [&](const juce::String& sendId) {
+        return run(service, "midiLearn.begin",
+                   object({{"target",
+                            object({{"kind", "send_level"},
+                                    {"devicePath",
+                                     toJson(makeDevicePathDto(ChainNodePath::trackLevel(3)))},
+                                    {"sendId", sendId}})}}));
+    };
+    REQUIRE(run(service, "midiLearn.cancel", emptyInput()).ok);
+    const auto listedSends = run(service, "sends.list", object({{"trackId", 3}}));
+    REQUIRE(listedSends.ok);
+    const auto byId = sendById(listedSends.result[0]["id"].toString());
+    REQUIRE(byId.ok);
+    REQUIRE(static_cast<int>(byId.result["target"]["sendBusIndex"]) == 2);
+    // And is told which send a target means the same way.
+    REQUIRE(byId.result["target"]["sendId"] == listedSends.result[0]["id"]);
+    REQUIRE(run(service, "midiLearn.get", emptyInput()).result["target"]["sendId"] ==
+            listedSends.result[0]["id"]);
+    REQUIRE(sendById("send:none").error.code == ErrorCode::NotFound);
+
     const auto stopped = run(service, "midiLearn.cancel", emptyInput());
     REQUIRE(stopped.ok);
     REQUIRE_FALSE(static_cast<bool>(stopped.result["learning"]));
@@ -284,12 +415,19 @@ TEST_CASE("controllers are settings, learned bindings are edits", "[remote][cont
                 .error.code == ErrorCode::PermissionDenied);
     REQUIRE(run(service, "bindings.remove", object({{"id", "b1"}}), reader).error.code ==
             ErrorCode::PermissionDenied);
+    REQUIRE(run(service, "bindings.update", object({{"id", "b1"}, {"min", 0.5}}), reader)
+                .error.code == ErrorCode::PermissionDenied);
+    REQUIRE(run(service, "controllers.importProfile", object({{"path", "C:/p.json"}}), reader)
+                .error.code == ErrorCode::PermissionDenied);
 
     RequestContext editor;
     editor.scopes = ScopeSet{Scope::Read, Scope::Edit};
     REQUIRE(run(service, "midiLearn.begin", object({{"target", tempoTarget()}}), editor).ok);
     REQUIRE(run(service, "midiLearn.cancel", emptyInput(), editor).ok);
+    REQUIRE(run(service, "bindings.update", object({{"id", "b1"}, {"min", 0.5}}), editor).ok);
     REQUIRE(run(service, "bindings.clear", object({{"target", tempoTarget()}}), editor).ok);
+    REQUIRE(run(service, "controllers.importProfile", object({{"path", "C:/p.json"}}), editor)
+                .error.code == ErrorCode::PermissionDenied);
     REQUIRE(run(service, "controllers.add", object({{"profileId", "p"}}), editor).error.code ==
             ErrorCode::PermissionDenied);
     REQUIRE(run(service, "controllers.remove", object({{"id", "c1"}}), editor).error.code ==
@@ -298,6 +436,8 @@ TEST_CASE("controllers are settings, learned bindings are edits", "[remote][cont
     RequestContext settings;
     settings.scopes = ScopeSet{Scope::Read, Scope::Settings};
     REQUIRE(run(service, "controllers.add", object({{"profileId", "p"}}), settings).ok);
+    REQUIRE(run(service, "controllers.importProfile", object({{"path", "C:/p.json"}}), settings)
+                .ok);
     REQUIRE(run(service, "controllers.update", object({{"id", "c1"}, {"enabled", false}}),
                 settings)
                 .ok);

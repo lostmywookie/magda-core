@@ -53,6 +53,17 @@ struct ControllersView {
     std::vector<ControllerProfileView> profiles;
     std::vector<ControllerPortView> inputs;
     std::int64_t revision = 0;
+    /// Where the user's own profiles are kept: a profile file put there is listed.
+    juce::String profilesFolder;
+};
+
+/** @brief What became of a profile file handed over to be kept. */
+struct ProfileImport {
+    enum class Status { Imported, NotFound, Invalid, Exists, Failed };
+    Status status = Status::Failed;
+    juce::String profileId;
+    /// What is wrong with the file, or why it could not be kept.
+    juce::String message;
 };
 
 struct BindingView {
@@ -75,6 +86,16 @@ struct BindingView {
     float max = 1.0f;
     juce::String curve;  // linear | log | exp | scurve
 };
+
+/** @brief What may change of a binding; a field left out keeps its value. */
+struct BindingEdit {
+    std::optional<juce::String> mode;  // as BindingView::mode
+    std::optional<float> min;
+    std::optional<float> max;  // below min inverts the control
+    std::optional<juce::String> curve;  // as BindingView::curve
+};
+
+enum class BindingUpdateStatus { Updated, Unchanged, NotFound, OfProfile };
 
 struct BindingsView {
     std::vector<BindingView> bindings;
@@ -102,9 +123,21 @@ class ControllersApi {
                                           const std::optional<juce::String>& inputPort,
                                           const std::optional<bool>& enabled) = 0;
     virtual bool removeController(const juce::String& id) = 0;
+    /**
+     * Keep a profile file among the user's own, as "Add profile" of the Controllers page
+     * does, and list it. A file that is no profile is Invalid; one whose id the user
+     * already has a profile for is Exists unless @p overwrite.
+     */
+    virtual ProfileImport importProfile(const juce::File& file, bool overwrite) = 0;
 
     virtual BindingsView bindings() = 0;
     virtual bool removeBinding(const juce::String& id) = 0;
+    /**
+     * How a binding turns what its control sends into a value: the mode, the range and
+     * the curve. A rule of a controller's profile is OfProfile: it is made anew from the
+     * profile whenever the controller is switched on.
+     */
+    virtual BindingUpdateStatus updateBinding(const juce::String& id, const BindingEdit& edit) = 0;
     /// Removes what was learned for a target; a macro keeps its controller's own binding.
     virtual int clearBindings(const ControlTarget& target) = 0;
 

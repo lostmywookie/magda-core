@@ -52,12 +52,14 @@ void MidiLearnCoordinator::beginLearn(const ControlTarget& target,
                    target.modParamIndex, displayName);
         return;
     }
-    armSession(target.devicePath, target.paramIndex, target.kind, INVALID_MOD_ID, -1, displayName);
+    // A send is one of several on its track: its bus says which.
+    armSession(target.devicePath, target.paramIndex, target.kind, INVALID_MOD_ID, -1, displayName,
+               target.kind == ControlTarget::Kind::SendLevel ? target.sendBusIndex : -1);
 }
 
 void MidiLearnCoordinator::armSession(const ChainNodePath& path, int paramIndex,
                                       ControlTarget::Kind owner, ModId modId, int modParamIndex,
-                                      const juce::String& displayName) {
+                                      const juce::String& displayName, int sendBusIndex) {
     jassert(juce::MessageManager::getInstanceWithoutCreating() == nullptr ||
             juce::MessageManager::getInstanceWithoutCreating()->isThisTheMessageThread());
 
@@ -80,6 +82,7 @@ void MidiLearnCoordinator::armSession(const ChainNodePath& path, int paramIndex,
         armedOwner_ = ControlTarget::Kind::PluginParam;
         armedModId_ = INVALID_MOD_ID;
         armedModParamIndex_ = -1;
+        armedSendBus_ = -1;
         armedDisplayName_ = {};
         if (router_)
             router_->cancelLearnSession();
@@ -93,6 +96,7 @@ void MidiLearnCoordinator::armSession(const ChainNodePath& path, int paramIndex,
     armedOwner_ = owner;
     armedModId_ = modId;
     armedModParamIndex_ = modParamIndex;
+    armedSendBus_ = sendBusIndex;
     armedDisplayName_ = displayName;
 
     notifyStateChanged(path, listenerParam(owner, paramIndex, modParamIndex), owner, true);
@@ -121,6 +125,7 @@ void MidiLearnCoordinator::cancelLearn() {
     armedOwner_ = ControlTarget::Kind::PluginParam;
     armedModId_ = INVALID_MOD_ID;
     armedModParamIndex_ = -1;
+    armedSendBus_ = -1;
     armedDisplayName_ = {};
 
     if (router_)
@@ -135,6 +140,8 @@ bool MidiLearnCoordinator::isLearning(const ControlTarget& target) const {
         return false;
     if (target.kind == ControlTarget::Kind::ModParam)
         return armedModId_ == target.modId && armedModParamIndex_ == target.modParamIndex;
+    if (target.kind == ControlTarget::Kind::SendLevel)
+        return armedSendBus_ == target.sendBusIndex;
     return armedParam_ == target.paramIndex;
 }
 
@@ -147,6 +154,7 @@ std::optional<ControlTarget> MidiLearnCoordinator::armedTarget() const {
     target.paramIndex = armedParam_;
     target.modId = armedModId_;
     target.modParamIndex = armedModParamIndex_;
+    target.sendBusIndex = armedSendBus_;
     return target;
 }
 
@@ -201,6 +209,7 @@ void MidiLearnCoordinator::onCapture(const LearnCapture& capture) {
     ControlTarget::Kind owner = armedOwner_;
     ModId modId = armedModId_;
     int modParamIndex = armedModParamIndex_;
+    int sendBus = armedSendBus_;
 
     // Reset armed state before notifying
     armed_ = false;
@@ -209,6 +218,7 @@ void MidiLearnCoordinator::onCapture(const LearnCapture& capture) {
     armedOwner_ = ControlTarget::Kind::PluginParam;
     armedModId_ = INVALID_MOD_ID;
     armedModParamIndex_ = -1;
+    armedSendBus_ = -1;
     armedDisplayName_ = {};
 
     // ---- Build target ----
@@ -247,6 +257,8 @@ void MidiLearnCoordinator::onCapture(const LearnCapture& capture) {
         if (owner == ControlTarget::Kind::ModParam) {
             st.modId = modId;
             st.modParamIndex = modParamIndex;
+        } else if (owner == ControlTarget::Kind::SendLevel) {
+            st.sendBusIndex = sendBus;
         } else {
             st.paramIndex = paramIndex;
         }

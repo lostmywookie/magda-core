@@ -5672,14 +5672,16 @@ OperationRegistry::OperationRegistry() {
                 "required":["id","name"],"additionalProperties":false
             }},
             "revision":{"type":"integer"},
-            "id":{"type":"string"}
+            "profilesFolder":{"type":"string"},
+            "id":{"type":"string"},
+            "profileId":{"type":"string"}
         },
-        "required":["controllers","profiles","inputs","revision"],
+        "required":["controllers","profiles","inputs","revision","profilesFolder"],
         "additionalProperties":false
     })json");
     add("controllers.list",
-        "List the hardware controllers, the profiles one can be made from, and the MIDI "
-        "inputs that are there",
+        "List the hardware controllers, the profiles one can be made from, the MIDI inputs "
+        "that are there, and the folder the user's own profiles are kept in",
         OperationAccess::Read, &handlers::controllersList, emptyObjectSchema(),
         controllersSchema);
     add("controllers.add",
@@ -5704,6 +5706,20 @@ OperationRegistry::OperationRegistry() {
                 "enabled":{"type":"boolean"}
             },
             "required":["id"],"additionalProperties":false
+        })json"),
+        controllersSchema);
+    add("controllers.importProfile",
+        "Keep a controller profile file at an absolute path among the user's own profiles "
+        "and list it; the answer names it in profileId. A profile the user has already is "
+        "replaced only with overwrite",
+        OperationAccess::Control, &handlers::controllersImportProfile,
+        operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","minLength":1,"maxLength":4096},
+                "overwrite":{"type":"boolean"}
+            },
+            "required":["path"],"additionalProperties":false
         })json"),
         controllersSchema);
     add("controllers.remove", "Remove a controller and its bindings", OperationAccess::Control,
@@ -5760,12 +5776,31 @@ OperationRegistry::OperationRegistry() {
     })json");
     add("bindings.list",
         "List what controller controls are bound to: the learned bindings of the project and "
-        "the bindings of the controllers; target is null where it cannot be told right now",
+        "the bindings of the controllers; target is null where it cannot be told right now, "
+        "and the target of a send's level carries sendId, the send's id in sends.list",
         OperationAccess::Read, &handlers::bindingsList, emptyObjectSchema(), bindingsSchema);
     add("bindings.remove", "Remove one binding", OperationAccess::Control,
         &handlers::bindingsRemove, operationInputSchema(R"json({
             "type":"object",
             "properties":{"id":{"type":"string","minLength":1,"maxLength":64}},
+            "required":["id"],"additionalProperties":false
+        })json"),
+        bindingsSchema);
+    add("bindings.update",
+        "Change how a binding turns what its control sends into a value: the mode (a knob "
+        "that sends positions, one that sends steps, or a button that toggles), the range "
+        "(max below min inverts) and the curve; a field left out keeps its value. A rule of "
+        "a controller's profile cannot be changed",
+        OperationAccess::Control, &handlers::bindingsUpdate, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "id":{"type":"string","minLength":1,"maxLength":64},
+                "mode":{"type":"string","enum":["absolute","relative_2scomp","relative_signmag",
+                                                "relative_binoff","toggle"]},
+                "min":{"type":"number","minimum":0,"maximum":1},
+                "max":{"type":"number","minimum":0,"maximum":1},
+                "curve":{"type":"string","enum":["linear","log","exp","scurve"]}
+            },
             "required":["id"],"additionalProperties":false
         })json"),
         bindingsSchema);
@@ -5783,7 +5818,8 @@ OperationRegistry::OperationRegistry() {
                         "parameterIndex":{"type":"integer","minimum":-1},
                         "modId":{"type":"integer","minimum":-1},
                         "modParameterIndex":{"type":"integer","minimum":-1},
-                        "sendBusIndex":{"type":"integer","minimum":-1}
+                        "sendBusIndex":{"type":"integer","minimum":-1},
+                        "sendId":{"type":"string","minLength":1,"maxLength":256}
                     },
                     "required":["kind"],
                     "additionalProperties":false
@@ -5811,7 +5847,8 @@ OperationRegistry::OperationRegistry() {
         OperationAccess::Read, &handlers::midiLearnGet, emptyObjectSchema(), midiLearnSchema);
     add("midiLearn.begin",
         "Arm a target: the next controller control that moves is bound to it, in place of "
-        "what was armed before",
+        "what was armed before. A send's level is named by the track's path and sendId, the "
+        "send's id from sends.list",
         OperationAccess::Control, &handlers::midiLearnBegin, operationInputSchema(R"json({
             "type":"object",
             "properties":{
@@ -5824,7 +5861,8 @@ OperationRegistry::OperationRegistry() {
                         "parameterIndex":{"type":"integer","minimum":-1},
                         "modId":{"type":"integer","minimum":-1},
                         "modParameterIndex":{"type":"integer","minimum":-1},
-                        "sendBusIndex":{"type":"integer","minimum":-1}
+                        "sendBusIndex":{"type":"integer","minimum":-1},
+                        "sendId":{"type":"string","minLength":1,"maxLength":256}
                     },
                     "required":["kind"],
                     "additionalProperties":false
@@ -6613,7 +6651,9 @@ OperationRegistry::OperationRegistry() {
         {"controllers.add", Scope::Settings},
         {"controllers.update", Scope::Settings},
         {"controllers.remove", Scope::Settings},
+        {"controllers.importProfile", Scope::Settings},
         {"bindings.remove", Scope::Edit},
+        {"bindings.update", Scope::Edit},
         {"bindings.clear", Scope::Edit},
         {"midiLearn.begin", Scope::Edit},
         {"midiLearn.cancel", Scope::Edit},

@@ -6,11 +6,13 @@
 #include <algorithm>
 
 #include "../core/Config.hpp"
+#include "../core/StringTable.hpp"
 #include "../core/aliases/AliasRegistry.hpp"
 #include "../core/aliases/ChainContext.hpp"
 #include "../core/aliases/ResolverRegistry.hpp"
 #include "../core/aliases/TargetResolver.hpp"
 #include "../core/controllers/ControllerActivation.hpp"
+#include "../core/controllers/ControllerProfile.hpp"
 #include "../core/controllers/ControllerProfileRegistry.hpp"
 #include "../project/ProjectManager.hpp"
 
@@ -60,6 +62,23 @@ const char* curveName(BindingCurve curve) {
             return "scurve";
     }
     return "linear";
+}
+
+std::optional<BindingMode> modeFromName(const juce::String& name) {
+    for (const auto mode :
+         {BindingMode::Absolute, BindingMode::Relative2sComp, BindingMode::RelativeSignMag,
+          BindingMode::RelativeBinOff, BindingMode::Toggle})
+        if (name == modeName(mode))
+            return mode;
+    return std::nullopt;
+}
+
+std::optional<BindingCurve> curveFromName(const juce::String& name) {
+    for (const auto curve :
+         {BindingCurve::Linear, BindingCurve::Log, BindingCurve::Exp, BindingCurve::SCurve})
+        if (name == curveName(curve))
+            return curve;
+    return std::nullopt;
 }
 
 /// An input by its identifier, or by its name where the identifier has gone stale.
@@ -127,6 +146,11 @@ juce::Array<juce::MidiDeviceInfo> ControllersApiLive::liveInputs() const {
     return inputs_ ? inputs_() : juce::MidiInput::getAvailableDevices();
 }
 
+juce::File ControllersApiLive::profilesFolder() const {
+    return profilesFolder_ != juce::File() ? profilesFolder_
+                                           : ControllerProfileRegistry::userControllersDirectory();
+}
+
 void ControllersApiLive::persist() const {
     if (persist_) {
         persist_();
@@ -190,7 +214,70 @@ ControllersView ControllersApiLive::controllers() {
         view.inputs.push_back({input.identifier, input.name});
 
     view.revision = revision_;
+    view.profilesFolder = profilesFolder().getFullPathName();
     return view;
+}
+
+ProfileImport ControllersApiLive::importProfile(const juce::File& file, bool overwrite) {
+    ProfileImport result;
+    if (!file.existsAsFile()) {
+        result.status = ProfileImport::Status::NotFound;
+        result.message = "there is no file " + file.getFullPathName();
+        return result;
+    }
+
+    // The steps of the Controllers page's "Add profile", without its dialogs.
+    result.status = ProfileImport::Status::Invalid;
+    const auto parsed = juce::JSON::parse(file.loadFileAsString());
+    if (parsed.isVoid()) {
+        result.message = "the file is not JSON";
+        return result;
+    }
+    std::vector<ProfileValidationIssue> issues;
+    const auto profile = decodeControllerProfile(parsed, &issues);
+    if (profile) {
+        const auto crossField = validateControllerProfile(*profile);
+        issues.insert(issues.end(), crossField.begin(), crossField.end());
+    }
+    if (!profile || !issues.empty()) {
+        juce::StringArray problems;
+        for (const auto& issue : issues)
+            problems.add(tr(issue.key).replace("{0}", issue.arg));
+        result.message = problems.isEmpty()
+                             ? juce::String("the file is not a controller profile")
+                             : "the profile is not valid: " + problems.joinIntoString("; ");
+        return result;
+    }
+
+    result.profileId = profile->id;
+    const auto folder = profilesFolder();
+    if (!folder.isDirectory()) {
+        if (const auto made = folder.createDirectory(); made.failed()) {
+            result.status = ProfileImport::Status::Failed;
+            result.message = "the profiles folder could not be made: " + made.getErrorMessage();
+            return result;
+        }
+    }
+    const auto destination =
+        folder.getChildFile(ControllerProfileRegistry::filenameForProfileId(profile->id));
+    if (destination != file) {
+        if (destination.existsAsFile() && !overwrite) {
+            result.status = ProfileImport::Status::Exists;
+            result.message = "there is a profile " + profile->id + " already";
+            return result;
+        }
+        if (!file.copyFileTo(destination)) {
+            result.status = ProfileImport::Status::Failed;
+            result.message = "the file could not be copied to " + destination.getFullPathName();
+            return result;
+        }
+    }
+
+    ControllerProfileRegistry::getInstance().load();
+    ++revision_;
+    result.status = ProfileImport::Status::Imported;
+    result.message = {};
+    return result;
 }
 
 juce::String ControllersApiLive::addController(const juce::String& profileId,
@@ -377,6 +464,42 @@ bool ControllersApiLive::removeBinding(const juce::String& id) {
         }
     }
     return false;
+}
+
+BindingUpdateStatus ControllersApiLive::updateBinding(const juce::String& id,
+                                                      const BindingEdit& edit) {
+    if (id.isEmpty())
+        return BindingUpdateStatus::NotFound;
+    auto& registry = BindingRegistry::getInstance();
+    for (const auto scope : {BindingScope::Project, BindingScope::Global}) {
+        for (const auto& binding : registry.bindings(scope)) {
+            if (binding.id.toDashedString() != id)
+                continue;
+            if (std::holds_alternative<ResolverRef>(binding.target))
+                return BindingUpdateStatus::OfProfile;
+
+            Binding changed = binding;
+            if (edit.mode)
+                changed.mode = modeFromName(*edit.mode).value_or(binding.mode);
+            if (edit.min)
+                changed.range.min = juce::jlimit(0.0f, 1.0f, *edit.min);
+            if (edit.max)
+                changed.range.max = juce::jlimit(0.0f, 1.0f, *edit.max);
+            if (edit.curve)
+                changed.range.curve = curveFromName(*edit.curve).value_or(binding.range.curve);
+            if (changed.mode == binding.mode && changed.range == binding.range)
+                return BindingUpdateStatus::Unchanged;
+
+            // The router reads the binding for every message: the next one is turned this way.
+            registry.update(scope, changed);
+            if (scope == BindingScope::Global)
+                persist();
+            else
+                projectChanged();
+            return BindingUpdateStatus::Updated;
+        }
+    }
+    return BindingUpdateStatus::NotFound;
 }
 
 int ControllersApiLive::clearBindings(const ControlTarget& target) {

@@ -31,7 +31,7 @@ namespace magda::remote::handlers {
 
 namespace {
 
-juce::var targetJson(const ControlTarget& target) {
+juce::var targetJson(MagdaApi& api, const ControlTarget& target) {
     AutomationTargetDto dto;
     dto.kind = toString(target.kind);
     if (!target.isEditScoped())
@@ -40,7 +40,15 @@ juce::var targetJson(const ControlTarget& target) {
     dto.modId = target.modId;
     dto.modParameterIndex = target.modParamIndex;
     dto.sendBusIndex = target.sendBusIndex;
-    return toJson(dto);
+    auto json = toJson(dto);
+
+    // A send is known to a client by its id (sends.list), not by the bus it goes through.
+    if (target.kind == ControlTarget::Kind::SendLevel)
+        if (const auto* track = api.tracks().getTrack(target.devicePath.trackId))
+            for (const auto& send : track->sends)
+                if (send.busIndex == target.sendBusIndex)
+                    json.getDynamicObject()->setProperty("sendId", trackSendId(track->id, send));
+    return json;
 }
 
 /// "Bass › Reverb › Mix": what a person would call the target, as far as the project tells.
@@ -161,6 +169,7 @@ juce::var controllersJson(const ControllersView& view) {
     object->setProperty("profiles", toJsonArray(profiles));
     object->setProperty("inputs", toJsonArray(inputs));
     object->setProperty("revision", static_cast<juce::int64>(view.revision));
+    object->setProperty("profilesFolder", view.profilesFolder);
     return juce::var(object);
 }
 
@@ -184,7 +193,8 @@ juce::var bindingsJson(MagdaApi& api, const BindingsView& view) {
         item->setProperty("source", juce::var(source));
         item->setProperty("targetKind", binding.targetKind);
         item->setProperty("targetName", binding.targetName);
-        item->setProperty("target", binding.target ? targetJson(*binding.target) : juce::var());
+        item->setProperty("target",
+                          binding.target ? targetJson(api, *binding.target) : juce::var());
         item->setProperty("label", binding.target ? targetLabel(api, *binding.target)
                                                   : juce::String());
         item->setProperty("mode", binding.mode);
@@ -202,7 +212,7 @@ juce::var bindingsJson(MagdaApi& api, const BindingsView& view) {
 juce::var learnJson(MagdaApi& api, const MidiLearnView& view) {
     auto* object = new juce::DynamicObject();
     object->setProperty("learning", view.learning);
-    object->setProperty("target", view.target ? targetJson(*view.target) : juce::var());
+    object->setProperty("target", view.target ? targetJson(api, *view.target) : juce::var());
     object->setProperty("name", view.name);
     object->setProperty("label", view.target ? targetLabel(api, *view.target) : juce::String());
     object->setProperty("revision", static_cast<juce::int64>(view.revision));
@@ -212,7 +222,27 @@ juce::var learnJson(MagdaApi& api, const MidiLearnView& view) {
 /// The target of a request, or why it will not do.
 std::optional<ControlTarget> readTarget(MagdaApi& api, const juce::var& input,
                                         std::optional<HandlerResult>& refusal) {
-    const auto target = controlTargetFromJson(input["target"]);
+    auto json = input["target"];
+    // A send is named by its id, as sends.list gives it: the bus it goes through is
+    // MAGDA's own business (#2837) and is looked up here.
+    if (has(json, "sendId")) {
+        const auto path = toChainNodePath(devicePathFromJson(json["devicePath"]));
+        const auto* track = path ? api.tracks().getTrack(path->trackId) : nullptr;
+        const auto sendId = json["sendId"].toString();
+        std::optional<int> bus;
+        if (track != nullptr)
+            for (const auto& send : track->sends)
+                if (trackSendId(track->id, send) == sendId)
+                    bus = send.busIndex;
+        if (!bus) {
+            refusal = HandlerResult::fail(ErrorCode::NotFound, "the track has no such send");
+            return std::nullopt;
+        }
+        json = json.clone();
+        json.getDynamicObject()->removeProperty("sendId");
+        json.getDynamicObject()->setProperty("sendBusIndex", *bus);
+    }
+    const auto target = controlTargetFromJson(json);
     if (!target) {
         refusal = HandlerResult::fail(ErrorCode::ValidationFailed,
                                       "the target is not one a controller can drive");
@@ -268,6 +298,32 @@ HandlerResult controllersRemove(MagdaApi& api, const juce::var& input, const Req
     return HandlerResult::ok(controllersJson(controllers.controllers()));
 }
 
+HandlerResult controllersImportProfile(MagdaApi& api, const juce::var& input,
+                                       const RequestContext&) {
+    const auto path = input["path"].toString();
+    if (!juce::File::isAbsolutePath(path))
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "the path is not absolute");
+    auto& controllers = api.controllers();
+    const auto imported =
+        controllers.importProfile(juce::File(path), readBool(input, "overwrite"));
+    switch (imported.status) {
+        case ProfileImport::Status::NotFound:
+            return HandlerResult::fail(ErrorCode::NotFound, imported.message);
+        case ProfileImport::Status::Invalid:
+            return HandlerResult::fail(ErrorCode::ValidationFailed, imported.message);
+        case ProfileImport::Status::Exists:
+            return HandlerResult::fail(ErrorCode::Conflict,
+                                       imported.message + "; explicitly allow overwrite");
+        case ProfileImport::Status::Failed:
+            return HandlerResult::fail(ErrorCode::InternalError, imported.message);
+        case ProfileImport::Status::Imported:
+            break;
+    }
+    auto result = controllersJson(controllers.controllers());
+    result.getDynamicObject()->setProperty("profileId", imported.profileId);
+    return HandlerResult::ok(result);
+}
+
 HandlerResult bindingsList(MagdaApi& api, const juce::var&, const RequestContext&) {
     return HandlerResult::ok(bindingsJson(api, api.controllers().bindings()));
 }
@@ -278,6 +334,32 @@ HandlerResult bindingsRemove(MagdaApi& api, const juce::var& input, const Reques
     if (!controllers.removeBinding(id))
         return HandlerResult::fail(ErrorCode::NotFound, "there is no binding " + id);
     return HandlerResult::ok(bindingsJson(api, controllers.bindings()));
+}
+
+HandlerResult bindingsUpdate(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    BindingEdit edit;
+    if (has(input, "mode"))
+        edit.mode = input["mode"].toString();
+    if (has(input, "min"))
+        edit.min = static_cast<float>(readDouble(input, "min"));
+    if (has(input, "max"))
+        edit.max = static_cast<float>(readDouble(input, "max"));
+    if (has(input, "curve"))
+        edit.curve = input["curve"].toString();
+    if (!edit.mode && !edit.min && !edit.max && !edit.curve)
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "there is nothing to change");
+
+    auto& controllers = api.controllers();
+    const auto id = input["id"].toString();
+    const auto status = controllers.updateBinding(id, edit);
+    if (status == BindingUpdateStatus::NotFound)
+        return HandlerResult::fail(ErrorCode::NotFound, "there is no binding " + id);
+    if (status == BindingUpdateStatus::OfProfile)
+        return HandlerResult::fail(ErrorCode::Conflict,
+                                   "it is a rule of its controller's profile");
+    const auto result = bindingsJson(api, controllers.bindings());
+    return status == BindingUpdateStatus::Updated ? HandlerResult::ok(result)
+                                                  : HandlerResult::unchanged(result);
 }
 
 HandlerResult bindingsClear(MagdaApi& api, const juce::var& input, const RequestContext&) {
@@ -301,10 +383,6 @@ HandlerResult midiLearnBegin(MagdaApi& api, const juce::var& input, const Reques
     const auto target = readTarget(api, input, refusal);
     if (!target)
         return *refusal;
-    // The learn session keeps a path and one index: a send's bus would be lost on the way.
-    if (target->kind == ControlTarget::Kind::SendLevel)
-        return HandlerResult::fail(ErrorCode::ValidationFailed,
-                                   "a send level cannot be learned in this MAGDA");
     auto& controllers = api.controllers();
     auto name = input["name"].toString().trim();
     if (name.isEmpty())

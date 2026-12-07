@@ -304,8 +304,10 @@ HandlerResult controllersList(MagdaApi&, const juce::var&, const RequestContext&
 HandlerResult controllersAdd(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult controllersRemove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult controllersImportProfile(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsList(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsRemove(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult bindingsUpdate(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult bindingsClear(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiLearnGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult midiLearnBegin(MagdaApi&, const juce::var&, const RequestContext&);

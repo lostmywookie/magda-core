@@ -609,6 +609,41 @@ TEST_CASE("MidiLearnCoordinator - macro Learn capture builds DeviceMacro Control
     clearAll();
 }
 
+TEST_CASE("MidiLearnCoordinator - a send level is learned with its bus",
+          "[midi-learn][coordinator]") {
+    CoordinatorFixture fix;
+
+    auto c = makeController("coord_port_send");
+    ControllerRegistry::getInstance().add(c);
+
+    const auto second = ControlTarget::sendLevel(40, 1);
+    auto& coord = MidiLearnCoordinator::getInstance();
+    coord.beginLearn(second, "Send 2");
+
+    REQUIRE(coord.isLearning(second));
+    // The track's other send is not the one that waits.
+    REQUIRE_FALSE(coord.isLearning(ControlTarget::sendLevel(40, 0)));
+    REQUIRE(coord.armedTarget().has_value());
+    REQUIRE(*coord.armedTarget() == second);
+
+    auto msg = juce::MidiMessage::controllerEvent(1, 51, 64);
+    ControllerRouter::getInstance().injectMessageForTest("coord_port_send", msg);
+
+    REQUIRE_FALSE(coord.isLearning(second));
+    REQUIRE(fix.listener.completions.size() == 1);
+    const auto& binding = fix.listener.completions[0].binding;
+    REQUIRE(std::holds_alternative<ControlTarget>(binding.target));
+    REQUIRE(std::get<ControlTarget>(binding.target) == second);
+
+    // The next learn does not inherit the bus.
+    coord.beginLearn(ControlTarget::trackVolume(40), "Volume");
+    REQUIRE(coord.armedTarget().has_value());
+    REQUIRE(coord.armedTarget()->sendBusIndex == -1);
+    coord.cancelLearn();
+
+    clearAll();
+}
+
 TEST_CASE("MidiLearnCoordinator - mod-param Learn capture builds ModParam ControlTarget",
           "[midi-learn][coordinator]") {
     CoordinatorFixture fix;

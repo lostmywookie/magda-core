@@ -128,7 +128,8 @@ class MidiLearnCoordinator {
      * @brief Return true if there is an active learn session targeting `target`.
      *
      * Compares the armed session against the supplied ControlTarget — kind,
-     * path, and the kind-specific identity fields (paramIndex / modId+modParamIndex).
+     * path, and the kind-specific identity fields (paramIndex / modId+modParamIndex /
+     * sendBusIndex).
      */
     bool isLearning(const ControlTarget& target) const;
 
@@ -197,11 +198,13 @@ class MidiLearnCoordinator {
     ControlTarget::Kind armedOwner_ = ControlTarget::Kind::PluginParam;
     ModId armedModId_ = INVALID_MOD_ID;
     int armedModParamIndex_ = -1;
+    int armedSendBus_ = -1;  // SendLevel: which of the track's sends
     juce::String armedDisplayName_;
 
     // Internal helpers ---------------------------------------------------
     void armSession(const ChainNodePath& path, int paramIndex, ControlTarget::Kind owner,
-                    ModId modId, int modParamIndex, const juce::String& displayName);
+                    ModId modId, int modParamIndex, const juce::String& displayName,
+                    int sendBusIndex = -1);
 
     BindingScope scope_ = BindingScope::Project;
 

@@ -4,6 +4,8 @@
 #pragma once
 
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include "../core/controllers/BindingRegistry.hpp"
 #include "../core/controllers/ControllerRegistry.hpp"
@@ -33,9 +35,11 @@ class ControllersApiLive : public ControllersApi,
                                   const std::optional<juce::String>& inputPort,
                                   const std::optional<bool>& enabled) override;
     bool removeController(const juce::String& id) override;
+    ProfileImport importProfile(const juce::File& file, bool overwrite) override;
 
     BindingsView bindings() override;
     bool removeBinding(const juce::String& id) override;
+    BindingUpdateStatus updateBinding(const juce::String& id, const BindingEdit& edit) override;
     int clearBindings(const ControlTarget& target) override;
 
     MidiLearnView learn() override;
@@ -62,6 +66,11 @@ class ControllersApiLive : public ControllersApi,
         inputs_ = std::move(inputs);
     }
 
+    /// Replace where an imported profile is kept (a test keeps out of the user's folder).
+    void setProfilesFolder(juce::File folder) {
+        profilesFolder_ = std::move(folder);
+    }
+
   private:
     void controllerRegistryChanged() override;
     void bindingRegistryChanged(BindingScope scope) override;
@@ -73,12 +82,14 @@ class ControllersApiLive : public ControllersApi,
                           int numRemoved) override;
 
     juce::Array<juce::MidiDeviceInfo> liveInputs() const;
+    juce::File profilesFolder() const;
     void persist() const;
     void projectChanged() const;
 
     std::function<void()> persist_;
     std::function<void()> projectChanged_;
     std::function<juce::Array<juce::MidiDeviceInfo>()> inputs_;
+    juce::File profilesFolder_;
     std::int64_t revision_ = 1;
 };
 

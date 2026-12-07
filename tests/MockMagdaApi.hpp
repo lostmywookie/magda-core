@@ -2603,9 +2603,40 @@ class MockControllersApi : public ControllersApi {
     /// What add and update answer instead of doing anything, when set.
     juce::String problem;
     std::vector<ControlTarget> cleared;
+    /// What importProfile answers; an Imported one is listed too.
+    ProfileImport importAnswer{ProfileImport::Status::Imported, "imported.profile", {}};
+    juce::File importedFile;
+    bool importedOverwrite = false;
 
     ControllersView controllers() override {
         return view;
+    }
+    ProfileImport importProfile(const juce::File& file, bool overwrite) override {
+        importedFile = file;
+        importedOverwrite = overwrite;
+        if (importAnswer.status == ProfileImport::Status::Imported) {
+            view.profiles.push_back({importAnswer.profileId, "Test", importAnswer.profileId, 1});
+            ++view.revision;
+        }
+        return importAnswer;
+    }
+    BindingUpdateStatus updateBinding(const juce::String& id, const BindingEdit& edit) override {
+        for (auto& row : bound.bindings) {
+            if (row.id != id)
+                continue;
+            if (row.targetKind == "resolver")
+                return BindingUpdateStatus::OfProfile;
+            const auto before = std::tuple(row.mode, row.min, row.max, row.curve);
+            row.mode = edit.mode.value_or(row.mode);
+            row.min = edit.min.value_or(row.min);
+            row.max = edit.max.value_or(row.max);
+            row.curve = edit.curve.value_or(row.curve);
+            if (before == std::tuple(row.mode, row.min, row.max, row.curve))
+                return BindingUpdateStatus::Unchanged;
+            ++bound.revision;
+            return BindingUpdateStatus::Updated;
+        }
+        return BindingUpdateStatus::NotFound;
     }
     juce::String addController(const juce::String& profileId, const juce::String& inputPort,
                                juce::String& newId) override {

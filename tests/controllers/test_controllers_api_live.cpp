@@ -5,8 +5,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <map>
+#include <set>
+
 #include "../../magda/daw/api/controllers_api_live.hpp"
 #include "../../magda/daw/audio/midi/MidiLearnSession.hpp"
+#include "../../magda/daw/core/controllers/ControllerProfile.hpp"
 #include "../../magda/daw/core/controllers/BindingRegistry.hpp"
 #include "../../magda/daw/core/controllers/ControllerProfileRegistry.hpp"
 #include "../../magda/daw/core/controllers/ControllerRegistry.hpp"
@@ -198,6 +203,136 @@ TEST_CASE("bindings are listed with what they drive, and removed", "[controllers
     REQUIRE(fixture.persisted == persistedBefore + 1);
 }
 
+TEST_CASE("a binding's mode, range and curve change where it is kept",
+          "[controllers][controllers_api]") {
+    Controllers fixture;
+    auto& api = fixture.api;
+    auto& registry = BindingRegistry::getInstance();
+
+    LearnCapture capture;
+    capture.portId = "in-2";
+    capture.portName = "Keys";
+    capture.controllerId = juce::Uuid::null();
+    capture.msgType = BindingMsgType::CC;
+    capture.number = 21;
+    MidiLearnCoordinator::getInstance().bindCapture(ControlTarget::tempo(), capture);
+    const auto learned = api.bindings().bindings.front();
+    REQUIRE(learned.project);
+    const int changes = fixture.projectChanges;
+
+    BindingEdit edit;
+    edit.mode = "relative_2scomp";
+    edit.min = 0.75f;
+    edit.max = 0.25f;  // the other way round: the control is inverted
+    edit.curve = "exp";
+    REQUIRE(api.updateBinding(learned.id, edit) == BindingUpdateStatus::Updated);
+    const auto after = api.bindings().bindings.front();
+    REQUIRE(after.id == learned.id);
+    REQUIRE(after.mode == "relative_2scomp");
+    REQUIRE(after.min == 0.75f);
+    REQUIRE(after.max == 0.25f);
+    REQUIRE(after.curve == "exp");
+    REQUIRE(after.target.has_value());
+    // The router reads the registry: this is what turns the next message.
+    const auto held = registry.bindings(BindingScope::Project);
+    REQUIRE(held.size() == 1);
+    REQUIRE(held[0].mode == BindingMode::Relative2sComp);
+    REQUIRE(held[0].range.curve == BindingCurve::Exp);
+    // The project's own: the project is told, the application's file is left alone.
+    REQUIRE(fixture.projectChanges == changes + 1);
+    REQUIRE(fixture.persisted == 0);
+
+    // The same again, and a name that is none, change nothing.
+    REQUIRE(api.updateBinding(learned.id, edit) == BindingUpdateStatus::Unchanged);
+    BindingEdit unknown;
+    unknown.mode = "sideways";
+    REQUIRE(api.updateBinding(learned.id, unknown) == BindingUpdateStatus::Unchanged);
+    REQUIRE(fixture.projectChanges == changes + 1);
+    REQUIRE(api.updateBinding("nope", edit) == BindingUpdateStatus::NotFound);
+
+    // One the application keeps is written down; a profile's rule is the profile's.
+    Binding global;
+    global.id = juce::Uuid();
+    global.source.portKey = "Keys";
+    global.source.msgType = BindingMsgType::CC;
+    global.source.number = 30;
+    global.target = Target{ControlTarget::tempo()};
+    registry.add(BindingScope::Global, global);
+    Binding rule = global;
+    rule.id = juce::Uuid();
+    ResolverRef resolver;
+    resolver.kind = "focused_device_macro";
+    rule.target = Target{resolver};
+    registry.add(BindingScope::Global, rule);
+
+    BindingEdit half;
+    half.max = 0.5f;
+    REQUIRE(api.updateBinding(global.id.toDashedString(), half) == BindingUpdateStatus::Updated);
+    REQUIRE(fixture.persisted == 1);
+    REQUIRE(fixture.projectChanges == changes + 1);
+    REQUIRE(api.updateBinding(rule.id.toDashedString(), half) == BindingUpdateStatus::OfProfile);
+    REQUIRE(fixture.persisted == 1);
+}
+
+TEST_CASE("a profile file is kept among the user's own", "[controllers][controllers_api]") {
+    Controllers fixture;
+    auto& api = fixture.api;
+    const auto bundled = Controllers::profile();
+    REQUIRE(bundled.isNotEmpty());
+
+    struct Folder {
+        juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getChildFile("magda-profile-import-" + juce::Uuid().toString());
+        Folder() {
+            root.createDirectory();
+        }
+        ~Folder() {
+            root.deleteRecursively();
+        }
+    } folder;
+    const auto kept = folder.root.getChildFile("kept");
+    api.setProfilesFolder(kept);
+    REQUIRE(api.controllers().profilesFolder == kept.getFullPathName());
+
+    // A real profile under an id of its own.
+    auto profile = *ControllerProfileRegistry::getInstance().findById(bundled);
+    profile.id = "test.imported-surface";
+    const auto source = folder.root.getChildFile("surface.json");
+    REQUIRE(source.replaceWithText(juce::JSON::toString(encodeControllerProfile(profile))));
+
+    REQUIRE(api.importProfile(folder.root.getChildFile("missing.json"), false).status ==
+            ProfileImport::Status::NotFound);
+    const auto notJson = folder.root.getChildFile("notes.json");
+    REQUIRE(notJson.replaceWithText("not json at all {"));
+    const auto refused = api.importProfile(notJson, false);
+    REQUIRE(refused.status == ProfileImport::Status::Invalid);
+    REQUIRE(refused.message.isNotEmpty());
+    const auto notProfile = folder.root.getChildFile("other.json");
+    REQUIRE(notProfile.replaceWithText("{\"tempo\": 120}"));
+    REQUIRE(api.importProfile(notProfile, false).status == ProfileImport::Status::Invalid);
+    REQUIRE_FALSE(kept.isDirectory());  // nothing was kept of what was refused
+
+    const auto revision = api.controllers().revision;
+    const auto imported = api.importProfile(source, false);
+    REQUIRE(imported.status == ProfileImport::Status::Imported);
+    REQUIRE(imported.profileId == "test.imported-surface");
+    const auto destination =
+        kept.getChildFile(ControllerProfileRegistry::filenameForProfileId(profile.id));
+    REQUIRE(destination.existsAsFile());
+    REQUIRE(destination.loadFileAsString() == source.loadFileAsString());
+    REQUIRE(api.controllers().revision > revision);
+
+    // The user has it now: it is replaced only when told to.
+    profile.name = "Renamed surface";
+    REQUIRE(source.replaceWithText(juce::JSON::toString(encodeControllerProfile(profile))));
+    REQUIRE(api.importProfile(source, false).status == ProfileImport::Status::Exists);
+    REQUIRE_FALSE(destination.loadFileAsString() == source.loadFileAsString());
+    REQUIRE(api.importProfile(source, true).status == ProfileImport::Status::Imported);
+    REQUIRE(destination.loadFileAsString() == source.loadFileAsString());
+    // The file that is kept already is itself the profile.
+    REQUIRE(api.importProfile(destination, false).status == ProfileImport::Status::Imported);
+}
+
 TEST_CASE("a learn is armed, seen and let go", "[controllers][controllers_api]") {
     Controllers fixture;
     auto& api = fixture.api;
@@ -219,6 +354,11 @@ TEST_CASE("a learn is armed, seen and let go", "[controllers][controllers_api]")
     // Arming another target replaces the first.
     api.beginLearn(ControlTarget::tempo(), "Tempo");
     REQUIRE(api.learn().target->kind == ControlTarget::Kind::Tempo);
+
+    // A send keeps its bus while it waits.
+    api.beginLearn(ControlTarget::sendLevel(4, 2), "Bass send 3");
+    REQUIRE(api.learn().target.has_value());
+    REQUIRE(*api.learn().target == ControlTarget::sendLevel(4, 2));
 
     REQUIRE(api.cancelLearn());
     const auto after = api.learn();
