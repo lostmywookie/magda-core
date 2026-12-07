@@ -377,6 +377,12 @@ class ProjectManager {
     /** Run the same dirty/enabled check and save used by the autosave timer. */
     bool performAutosave();
 
+    /**
+     * Write the recovery snapshot of a project with unsaved changes now, whatever the
+     * autosave setting says: for a process that must quit and has nobody to ask.
+     */
+    bool writeRecoverySnapshot();
+
     void startRecoverySession();
     juce::File getAutosaveFile();
     RecoveryEntry getStartupRecovery();

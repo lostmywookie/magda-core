@@ -6,12 +6,22 @@
 #include <juce_events/juce_events.h>
 
 #include <cstdlib>
+#include <memory>
+#include <ranges>
+#include <set>
 
 #include "../audio/DeviceParameterDisplayTextProvider.hpp"
+#include "../audio/MidiBridge.hpp"
+#include "../audio/controllers/ControllerParamWriter.hpp"
+#include "../audio/controllers/ControllerRouter.hpp"
 #include "../core/Config.hpp"
 #include "../core/ViewModeController.hpp"
+#include "../core/aliases/AliasRegistry.hpp"
+#include "../core/aliases/CuratedAliasLoader.hpp"
 #include "../core/controllers/BindingRegistry.hpp"
 #include "../core/controllers/ControllerProfileRegistry.hpp"
+#include "../core/controllers/ControllerRegistry.hpp"
+#include "../core/controllers/MidiLearnCoordinator.hpp"
 #include "../project/ProjectManager.hpp"
 #include "../ui/state/TimelineController.hpp"
 #include "../ui/state/TimelineEvents.hpp"
@@ -118,6 +128,68 @@ void bringUp() {
     ControllerProfileRegistry::getInstance().load();
 
     hookProjectState();
+}
+
+void bringUpSession() {
+    auto& config = Config::getInstance();
+    config.load();
+
+    // ProjectManager exists before Config is loaded. Snapshot the real
+    // new-project preferences before any timeline/controller component reads
+    // the initial untitled ProjectInfo.
+    ProjectManager::getInstance().seedCurrentProjectFromConfig();
+
+    // Load parameter alias layers
+    CuratedAliasLoader::loadFromBinary();
+    AliasRegistry::getInstance().loadUserGlobal(config.getParamAliases());
+
+    // Load controller + binding state and start the MIDI dispatch router
+    ControllerRegistry::getInstance().loadFromConfig(config.getControllers());
+    BindingRegistry::getInstance().loadGlobal(config.getGlobalBindings());
+
+    // Enforce one-enabled-controller-per-port. Multiple rows on the same
+    // hardware port are fine (different profiles for the same device), but
+    // only one should be firing at a time. Older configs may have ended up
+    // with bindings registered for several rows on the same port; walk
+    // newest-to-oldest and silence (drop bindings of) every row whose port
+    // already has an enabled neighbour.
+    {
+        auto& cReg = ControllerRegistry::getInstance();
+        auto& bReg = BindingRegistry::getInstance();
+        auto rows = cReg.all();
+        std::set<juce::String> portWithEnabled;
+        bool changed = false;
+        for (auto& row : std::views::reverse(rows)) {
+            if (row.inputPort.isEmpty())
+                continue;
+            const bool hasBindings = bReg.hasAnyBindingForController(row.id);
+            if (!hasBindings)
+                continue;
+            if (!portWithEnabled.insert(row.inputPort).second) {
+                bReg.removeAllForController(BindingScope::Global, row.id);
+                bReg.removeAllForController(BindingScope::Project, row.id);
+                changed = true;
+            }
+        }
+        if (changed) {
+            config.setGlobalBindings(bReg.saveGlobal());
+            config.save();
+        }
+    }
+
+    ControllerRouter::getInstance().reconfigure();
+    ControllerRouter::getInstance().setParamWriter(
+        std::make_unique<DefaultControllerParamWriter>());
+    ControllerRouter::getInstance().setMidiBridge(&MidiBridge::getInstance());
+
+    // Attach MIDI Learn coordinator to the router and seed scope from config
+    MidiLearnCoordinator::getInstance().attach(ControllerRouter::getInstance());
+    MidiLearnCoordinator::getInstance().setScope(
+        static_cast<BindingScope>(config.getMidiLearnDefaultScopeRaw()));
+
+    // Apply auto-save settings from config
+    ProjectManager::getInstance().setAutoSaveEnabled(config.getAutoSaveEnabled(),
+                                                     config.getAutoSaveIntervalSeconds());
 }
 
 }  // namespace magda::app_services

@@ -21,6 +21,9 @@ target_sources(magda_daw PRIVATE
 target_sources(magda_daw_app PRIVATE
     PlaybackPositionTimer.cpp
     PlaybackPositionTimer.hpp
+    # What the main window owns that is not a window, for `--windowless`.
+    CoreSession.cpp
+    CoreSession.hpp
     ProcessCpuMeter.cpp
     ProcessCpuMeter.hpp
 )

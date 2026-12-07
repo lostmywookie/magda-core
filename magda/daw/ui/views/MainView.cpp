@@ -45,6 +45,7 @@
 #include "core/controllers/BindingRegistry.hpp"
 #include "core/controllers/ControllerRegistry.hpp"
 #include "core/controllers/MidiLearnCoordinator.hpp"
+#include "engine/AppServices.hpp"
 #include "project/ProjectManager.hpp"
 #include "ui/components/timeline/PlayheadStyle.hpp"
 
@@ -83,69 +84,9 @@ double timelineEndSeconds(const ClipInfo& clip, double bpm) {
 }  // namespace
 
 MainView::MainView(AudioEngine* audioEngine) : horizontalZoom(10.0), audioEngine_(audioEngine) {
-    // Load configuration
-    auto& config = magda::Config::getInstance();
-    config.load();
-
-    // ProjectManager exists before Config is loaded. Snapshot the real
-    // new-project preferences before any timeline/controller component reads
-    // the initial untitled ProjectInfo.
-    magda::ProjectManager::getInstance().seedCurrentProjectFromConfig();
-
-    // Load parameter alias layers
-    CuratedAliasLoader::loadFromBinary();
-    AliasRegistry::getInstance().loadUserGlobal(config.getParamAliases());
-
-    // Load controller + binding state and start the MIDI dispatch router
-    ControllerRegistry::getInstance().loadFromConfig(config.getControllers());
-    BindingRegistry::getInstance().loadGlobal(config.getGlobalBindings());
-
-    // Enforce one-enabled-controller-per-port. Multiple rows on the same
-    // hardware port are fine (different profiles for the same device), but
-    // only one should be firing at a time. Older configs may have ended up
-    // with bindings registered for several rows on the same port; walk
-    // newest-to-oldest and silence (drop bindings of) every row whose port
-    // already has an enabled neighbour.
-    {
-        auto& cReg = ControllerRegistry::getInstance();
-        auto& bReg = BindingRegistry::getInstance();
-        auto rows = cReg.all();
-        std::set<juce::String> portWithEnabled;
-        bool changed = false;
-        for (auto& row : std::views::reverse(rows)) {
-            if (row.inputPort.isEmpty())
-                continue;
-            const bool hasBindings = bReg.hasAnyBindingForController(row.id);
-            if (!hasBindings)
-                continue;
-            if (!portWithEnabled.insert(row.inputPort).second) {
-                bReg.removeAllForController(BindingScope::Global, row.id);
-                bReg.removeAllForController(BindingScope::Project, row.id);
-                changed = true;
-            }
-        }
-        if (changed) {
-            config.setGlobalBindings(bReg.saveGlobal());
-            config.save();
-        }
-    }
-
-    ControllerRouter::getInstance().reconfigure();
-    ControllerRouter::getInstance().setParamWriter(
-        std::make_unique<DefaultControllerParamWriter>());
-    ControllerRouter::getInstance().setMidiBridge(&MidiBridge::getInstance());
-
-    // Attach MIDI Learn coordinator to the router and seed scope from config
-    magda::MidiLearnCoordinator::getInstance().attach(ControllerRouter::getInstance());
-    magda::MidiLearnCoordinator::getInstance().setScope(
-        static_cast<magda::BindingScope>(config.getMidiLearnDefaultScopeRaw()));
-
-    DBG("CONFIG: Timeline length=" << config.getDefaultTimelineLengthBars() << " bars");
-    DBG("CONFIG: Default zoom view=" << config.getDefaultZoomViewBars() << " bars");
-
-    // Apply auto-save settings from config
-    magda::ProjectManager::getInstance().setAutoSaveEnabled(config.getAutoSaveEnabled(),
-                                                            config.getAutoSaveIntervalSeconds());
+    // Config, the project defaults, the parameter aliases, the controllers with their
+    // bindings and MIDI learn, and autosave: what a launch with no window needs as well.
+    magda::app_services::bringUpSession();
 
     // Make this component focusable to receive keyboard events
     setWantsKeyboardFocus(true);

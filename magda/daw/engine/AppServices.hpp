@@ -22,4 +22,14 @@ bool isHeadless(bool asked);
  */
 void bringUp();
 
+/**
+ * @brief What a session needs before anything is shown or served: the first project seeded
+ *        from the config, the parameter aliases, the controllers and their bindings, the
+ *        controller router with MIDI learn on it, and the autosave setting.
+ *
+ * The main view calls it before it builds a component; a windowless launch, which builds
+ * none, calls it itself. Message thread.
+ */
+void bringUpSession();
+
 }  // namespace magda::app_services

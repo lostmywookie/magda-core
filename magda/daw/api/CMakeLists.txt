@@ -11,6 +11,7 @@ target_sources(magda_daw PRIVATE
     undo_api_live.cpp
     midi_api_live.cpp
     transport_api_live.cpp
+    timeline_api_attach.cpp
     focused_api_live.cpp
     plugin_api_live.cpp
     settings_api_live.cpp
@@ -88,6 +89,7 @@ target_sources(magda_daw PRIVATE
     media_api_live.hpp
     timeline_api.hpp
     timeline_api_live.hpp
+    timeline_api_attach.hpp
     groove_api.hpp
     groove_api_live.hpp
     remote_api.hpp

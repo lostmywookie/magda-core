@@ -144,6 +144,17 @@ class RemoteApiHost {
     /// Where the token was published, whether or not it currently exists.
     static juce::File tokenFile();
 
+    /**
+     * @brief Say in the discovery record that this process has no main window.
+     *
+     * A front end that started MAGDA with `--windowless` reads it to know there is no
+     * window of MAGDA's own to bring up. Set before `start()`; a record already
+     * published is not rewritten.
+     */
+    void setWindowless(bool windowless) {
+        windowless_ = windowless;
+    }
+
     /// The dispatcher, shared by both transports so revisions, undo grouping,
     /// and idempotency each exist once per project, not twice.
     RemoteApiService& service();
@@ -208,6 +219,9 @@ class RemoteApiHost {
     /// see `rotateToken`.
     juce::String wsToken_;
     juce::String mcpToken_;
+
+    /// See `setWindowless()`.
+    bool windowless_ = false;
 
     /**
      * @brief Rewrite the discovery record from whatever is listening right now.

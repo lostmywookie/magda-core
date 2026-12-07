@@ -46,7 +46,7 @@ class KeyMappingStore;
 namespace daw::ui {
 class PanelFocusTracker;
 class CpuLoadWindow;
-class AIChatConsoleContent;
+class RemoteChatBridge;
 }  // namespace daw::ui
 
 class MainWindow : public juce::DocumentWindow,
@@ -323,9 +323,9 @@ class MainWindow::MainComponent : public juce::Component,
     // The CPU readout expanded (#3357), made on its first click.
     std::unique_ptr<daw::ui::CpuLoadWindow> cpuLoadWindow_;
 
-    // The AI console a remote front end talks to while no panel has made one: never on
-    // screen, made on the first chat request. Reset early in the destructor: it holds agents.
-    std::unique_ptr<daw::ui::AIChatConsoleContent> remoteChatConsole_;
+    // The AI console and settings for a remote front end; its console is kept off screen
+    // while no panel has made one. Reset early in the destructor: it holds agents.
+    std::unique_ptr<daw::ui::RemoteChatBridge> remoteChat_;
 
     // Plugin load failures that arrived in the same turn, warned about in one dialog (#3150).
     juce::StringArray pendingLoadFailures_;

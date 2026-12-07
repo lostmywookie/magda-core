@@ -9,6 +9,7 @@ target_sources(magda_daw_app PRIVATE
     PresetBrowserContent.cpp
     EmptyContent.cpp
     AIChatConsoleContent.cpp
+    RemoteChatBridge.cpp
     SpeechModel.cpp
     SlashCommands.cpp
     ScriptingConsoleContent.cpp
@@ -32,6 +33,7 @@ target_sources(magda_daw_app PRIVATE
     PresetBrowserContent.hpp
     EmptyContent.hpp
     AIChatConsoleContent.hpp
+    RemoteChatBridge.hpp
     SpeechModel.hpp
     ScriptingConsoleContent.hpp
     TrackChainContent.hpp

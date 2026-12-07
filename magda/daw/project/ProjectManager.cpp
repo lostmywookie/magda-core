@@ -1581,7 +1581,11 @@ juce::File ProjectManager::getAutosaveFile() {
 }
 
 bool ProjectManager::performAutosave() {
-    if (!autoSaveEnabled_ || !isDirty_)
+    return autoSaveEnabled_ && writeRecoverySnapshot();
+}
+
+bool ProjectManager::writeRecoverySnapshot() {
+    if (!isDirty_)
         return false;
     if (onBeforeSave)
         onBeforeSave();

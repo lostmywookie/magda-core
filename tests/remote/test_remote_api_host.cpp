@@ -207,6 +207,24 @@ TEST_CASE("The record is named after the process that owns it", "[remote][host][
     REQUIRE(host.tokenFile().getFileName() == "remote-api-" + juce::String(pid) + ".json");
 }
 
+TEST_CASE("The record says when the process has no window", "[remote][host][windowless]") {
+    MessageThreadRelaxation relax;
+    ScopedRemoteApiConfig config(true);
+
+    MockMagdaApi api;
+    {
+        RemoteApiHost host(api);
+        REQUIRE(host.start());
+        // The application with its window says nothing: older readers see the record they know.
+        REQUIRE_FALSE(readTokenFile(host.tokenFile()).hasProperty("windowless"));
+    }
+
+    RemoteApiHost host(api);
+    host.setWindowless(true);
+    REQUIRE(host.start());
+    REQUIRE(static_cast<bool>(readTokenFile(host.tokenFile())["windowless"]));
+}
+
 TEST_CASE("Starting publishes a token a local client can use", "[remote][host][auth]") {
     MessageThreadRelaxation relax;
     ScopedRemoteApiConfig config(true);

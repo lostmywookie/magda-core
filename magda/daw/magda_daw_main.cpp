@@ -43,6 +43,7 @@
 #include "core/controllers/ControllerActivation.hpp"
 #include "core/controllers/ControllerProfileRegistry.hpp"
 #include "engine/AudioEngine.hpp"
+#include "engine/CoreSession.hpp"
 #include "engine/PluginService.hpp"
 #include "extensions/Extension.hpp"
 #include "magda/scripting/LuaController.hpp"
@@ -52,6 +53,7 @@
 #include "project/ProjectManager.hpp"
 #include "scripting_app.hpp"
 #include "ui/dialogs/SplashScreen.hpp"
+#include "ui/panels/content/RemoteChatBridge.hpp"
 #include "ui/panels/content/SpeechModel.hpp"
 #include "ui/themes/ActiveTheme.hpp"
 #include "ui/themes/FontManager.hpp"
@@ -157,6 +159,14 @@ class MagdaDAWApplication : public JUCEApplication {
     };
     std::unique_ptr<ParentWatch> parentWatch_;
 
+    // Windowless launch (`--windowless [--parent-pid=<pid>]`): the same engine of another
+    // front end, with no main window built at all. Everything a background launch does
+    // holds (`background_` is set with it); in place of the window the app owns the part
+    // of it that is not a window, and the AI console the remote API talks to.
+    bool windowless_ = false;
+    std::unique_ptr<magda::CoreSession> coreSession_;
+    std::unique_ptr<magda::daw::ui::RemoteChatBridge> coreChat_;
+
     static bool hasFlag(const String& commandLine, const String& flag) {
         return StringArray::fromTokens(commandLine, true).contains(flag);
     }
@@ -240,7 +250,8 @@ class MagdaDAWApplication : public JUCEApplication {
     void initialise(const String& commandLine) override {
         runningAsApp_ = true;
 
-        background_ = hasFlag(commandLine, "--background");
+        windowless_ = hasFlag(commandLine, "--windowless");
+        background_ = windowless_ || hasFlag(commandLine, "--background");
         for (const auto& token : StringArray::fromTokens(commandLine, true))
             if (token.startsWith("--parent-pid="))
                 parentPid_ = token.fromFirstOccurrenceOf("=", false, false).getLargeIntValue();
@@ -421,13 +432,28 @@ class MagdaDAWApplication : public JUCEApplication {
                 juce::Logger::writeToLog("[lua] No controller script loaded");
         });
 
-        // 4. Create main window with full UI (pass the audio engine)
-        juce::Logger::writeToLog("Creating MainWindow...");
-        mainWindow_ = std::make_unique<magda::MainWindow>(daw_engine_.get(), background_);
-        juce::Logger::writeToLog("MainWindow created");
+        // 4. Create main window with full UI (pass the audio engine), or, for a front end
+        // that is the whole UI, only what the window owns that is not a window.
+        auto* liveApi = dynamic_cast<magda::MagdaApiLive*>(&daw_engine_->getMagdaApi());
+        if (windowless_ && liveApi == nullptr) {
+            juce::Logger::writeToLog("--windowless needs the live API; building the window");
+            windowless_ = false;
+        }
+        if (windowless_) {
+            juce::Logger::writeToLog("Windowless launch: no main window");
+            coreSession_ = std::make_unique<magda::CoreSession>(*daw_engine_, *liveApi);
+            coreSession_->start();
+            coreChat_ = std::make_unique<magda::daw::ui::RemoteChatBridge>(*liveApi);
+            // Extensions are handed the main window when they start, so with none they
+            // stay created (the edition they name still holds) and are not started.
+        } else {
+            juce::Logger::writeToLog("Creating MainWindow...");
+            mainWindow_ = std::make_unique<magda::MainWindow>(daw_engine_.get(), background_);
+            juce::Logger::writeToLog("MainWindow created");
 
-        magda::extensions::AppContext extensionContext{*daw_engine_, *mainWindow_};
-        magda::extensions::startExtensions(extensionContext);
+            magda::extensions::AppContext extensionContext{*daw_engine_, *mainWindow_};
+            magda::extensions::startExtensions(extensionContext);
+        }
 
         // 4b. Remote API (#1856). Off unless configuration says otherwise, and
         // it opens nothing at all when disabled. After the window, because the
@@ -447,6 +473,7 @@ class MagdaDAWApplication : public JUCEApplication {
         });
         remoteApi_ = std::make_unique<magda::remote::RemoteApiHost>(daw_engine_->getMagdaApi(),
                                                                     daw_engine_.get());
+        remoteApi_->setWindowless(windowless_);
         if (remoteApi_->start()) {
             // The file's name, not its path (#1860). This line goes to the app
             // log, which users paste into bug reports, and the directory it
@@ -514,7 +541,7 @@ class MagdaDAWApplication : public JUCEApplication {
                 modelCfg.gpuLayers = config.getLocalLlamaGpuLayers();
                 modelCfg.contextSize = config.getLocalLlamaContextSize();
                 DBG("Auto-loading local model: " << modelCfg.modelPath);
-                modelLoadThread_ = std::thread([modelCfg]() {
+                modelLoadThread_ = std::thread([modelCfg, windowless = windowless_]() {
                     std::string errorMessage;
                     bool ok =
                         magda::LlamaModelManager::getInstance().loadModel(modelCfg, &errorMessage);
@@ -525,7 +552,7 @@ class MagdaDAWApplication : public JUCEApplication {
                                                ? juce::String("Failed to load local model")
                                                : juce::String(errorMessage);
                         juce::Logger::writeToLog(error);
-                        if (errorMessage.empty())
+                        if (errorMessage.empty() || windowless)
                             return;
 
                         juce::MessageManager::callAsync([error]() {
@@ -591,7 +618,30 @@ class MagdaDAWApplication : public JUCEApplication {
 
         // Open project file if passed on command line (e.g. double-click .mgd in file manager)
         auto cmdLine = getCommandLineParameters();
-        if (!untitledRecoverySucceeded && cmdLine.isNotEmpty()) {
+        if (windowless_) {
+            // Beside the flags, and through the API's own open: it asks nothing, and the
+            // front end reads what came of it from the project's state.
+            for (const auto& token : StringArray::fromTokens(cmdLine, true)) {
+                const auto path = token.unquoted();
+                const auto projectFile =
+                    juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File();
+                if (!projectFile.existsAsFile() || !projectFile.hasFileExtension("mgd"))
+                    continue;
+                juce::Logger::writeToLog("Opening project from command line: " +
+                                         projectFile.getFileName());
+                magda::ProjectOpenOptions options;
+                options.discardUnsavedChanges = true;
+                options.autosavePolicy = magda::ProjectOpenAutosavePolicy::Ignore;
+                options.allowMissingMedia = true;
+                options.allowUnavailableDevices = true;
+                daw_engine_->getMagdaApi().project().openProjectAsync(
+                    projectFile, options, [](magda::ProjectFileOperationResult result) {
+                        if (result.status != magda::ProjectFileOperationStatus::Succeeded)
+                            juce::Logger::writeToLog("The project could not be opened");
+                    });
+                break;
+            }
+        } else if (!untitledRecoverySucceeded && cmdLine.isNotEmpty()) {
             auto filePath = cmdLine.unquoted().trim();
             juce::File projectFile(filePath);
             if (projectFile.existsAsFile() && projectFile.hasFileExtension("mgd")) {
@@ -689,6 +739,9 @@ class MagdaDAWApplication : public JUCEApplication {
 
         DBG("[3a] Destroying MainWindow...");
         mainWindow_.reset();
+        // A windowless launch has these instead: the console's agents first, then the session.
+        coreChat_.reset();
+        coreSession_.reset();
         magda::daw::ui::SpeechModel::getInstance().shutdown();
 
         // Tear down the Lua controller before the engine — its dtor
@@ -738,6 +791,12 @@ class MagdaDAWApplication : public JUCEApplication {
         // only chance to act on the file. openProjectFile() goes through
         // ProjectManager::loadProjectAsync, which prompts on unsaved changes.
         juce::Logger::writeToLog("Another instance started, command line: " + commandLine);
+        if (windowless_) {
+            // There is no window to raise and no dialog to ask about unsaved changes in:
+            // the front end that started this MAGDA is where a project is opened.
+            juce::Logger::writeToLog("Windowless launch: the second launch is ignored");
+            return;
+        }
         if (mainWindow_ == nullptr)
             return;
 
@@ -760,6 +819,24 @@ class MagdaDAWApplication : public JUCEApplication {
 
     void systemRequestedQuit() override {
         auto& pm = magda::ProjectManager::getInstance();
+        if (windowless_) {
+            // Nobody to ask and no window to put the question in. Unsaved work goes to a
+            // recovery snapshot, and the recovery session is left unfinished so that the
+            // snapshot is still there for the next launch: `project.open` with
+            // `autosavePolicy: "recover"` for a saved project, MAGDA's own recovery offer for
+            // one that never was.
+            if (pm.isDirty()) {
+                const bool written = pm.writeRecoverySnapshot();
+                juce::Logger::writeToLog(
+                    written ? "Windowless quit with unsaved changes: recovery snapshot written"
+                            : "Windowless quit with unsaved changes: NO recovery snapshot (" +
+                                  pm.getLastError() + ")");
+            } else {
+                pm.prepareForCleanShutdown();
+            }
+            quit();
+            return;
+        }
         if (pm.isDirty()) {
             if (!pm.showUnsavedChangesDialog())
                 return;  // User cancelled

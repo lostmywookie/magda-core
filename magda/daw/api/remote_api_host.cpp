@@ -138,7 +138,7 @@ juce::String generateToken() {
  * script written before the split still finds what it was reading.
  */
 bool writeTokenFile(const juce::File& file, const juce::String& wsToken, int port,
-                    const juce::String& mcpToken, int mcpPort) {
+                    const juce::String& mcpToken, int mcpPort, bool windowless) {
     file.getParentDirectory().createDirectory();
     file.deleteFile();
 #if JUCE_WINDOWS
@@ -177,6 +177,9 @@ bool writeTokenFile(const juce::File& file, const juce::String& wsToken, int por
     // Whose listener this is. A reader can tell two live instances apart, and
     // cleanup can tell an abandoned record from someone else's live one.
     payload->setProperty("pid", currentProcessId());
+    // Only when it is so: a record without it is the application with its window.
+    if (windowless)
+        payload->setProperty("windowless", true);
 
     // Write into the file we just restricted, rather than replaceWithText: that
     // writes a temp file and moves it over the target, so the new inode arrives
@@ -478,7 +481,7 @@ bool RemoteApiHost::publishRecord() {
         return true;
     }
 
-    return writeTokenFile(file, wsToken_, boundPort(), mcpToken_, mcpPort());
+    return writeTokenFile(file, wsToken_, boundPort(), mcpToken_, mcpPort(), windowless_);
 }
 
 void RemoteApiHost::forgetConnections(Transport transport) {

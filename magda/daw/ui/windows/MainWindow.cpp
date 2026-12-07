@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "../../../agents/ai_settings.hpp"
 #include "../../api/magda_api_live.hpp"
 #include "../../api/remote_api_host.hpp"
 #include "../../api/remote_clients.hpp"
+#include "../../api/timeline_api_attach.hpp"
 #include "../../core/ClipCommands.hpp"
 #include "../../core/ClipManager.hpp"
 #include "../../core/SelectionManager.hpp"
@@ -31,10 +31,9 @@
 #include "../panels/PanelFocusTracker.hpp"
 #include "../panels/RightPanel.hpp"
 #include "../panels/TransportPanel.hpp"
-#include "../panels/content/AIChatConsoleContent.hpp"
+#include "../panels/content/RemoteChatBridge.hpp"
 #include "../state/KeyMappingStore.hpp"
 #include "../state/TimelineController.hpp"
-#include "../state/MarkerRippleCommand.hpp"
 #include "../state/TimelineEvents.hpp"
 #include "../themes/ActiveTheme.hpp"
 #include "../themes/DialogLookAndFeel.hpp"
@@ -1278,182 +1277,27 @@ void MainWindow::MainComponent::setupAudioEngineCallbacks(AudioEngine* engine) {
     };
     positionTimer_->start();  // Start once and keep running
 
-    // Route Lua-script transport calls through the same TimelineController
-    // dispatch the on-screen buttons use, so script play() honours MAGDA's
-    // playhead (issue: script play resumed from the engine's stop position
-    // instead of editPosition because it bypassed the TimelineController
-    // -> locate -> play sequence).
+    // The remote API's transport, project and timeline operations go through the same
+    // TimelineController dispatch the on-screen buttons use (a script's play() otherwise
+    // resumed from the engine's stop position instead of the edit position). The wiring
+    // is shared with a launch that has no window; the two observers are what only a
+    // window has to add.
     if (auto* live = dynamic_cast<magda::MagdaApiLive*>(&engine->getMagdaApi())) {
-        live->setTransportPlayDispatcher(
-            [this]() { mainView->getTimelineController().dispatch(StartPlaybackEvent{}); });
-        live->setTransportStopDispatcher(
-            [this]() { mainView->getTimelineController().dispatch(StopPlaybackEvent{}); });
-        live->setTransportLoopDispatcher([this](bool enabled) {
-            // Route straight to the controller event — bypasses
-            // MainView::setLoopEnabled's UI-only selection-promotion behavior so
-            // a scripted toggle never silently overwrites the saved loop region
-            // just because the user happens to have a time selection active.
-            mainView->getTimelineController().dispatch(SetLoopEnabledEvent{enabled});
-        });
-        // While playing, the edit position is only the return point, so the engine moves too.
-        live->setTransportSeekDispatcher([this, engine](double beats) {
-            auto& timeline = mainView->getTimelineController();
-            timeline.dispatch(SetEditPositionBeatsEvent{beats});
-            if (engine->isPlaying())
-                engine->locate(timeline.getState().beatsToSeconds(beats));
-        });
-        live->setTransportRecordDispatcher([this, engine](bool recording) {
-            if (recording != engine->isRecording())
-                mainView->getTimelineController().dispatch(StartRecordEvent{});
-        });
-        // As the menu's Open and New do: a project opened over the API otherwise kept the
-        // previous project's tempo, loop and markers in the timeline, and the engine's loop flag.
-        live->setProjectRestorer([this](const ProjectInfo& info) {
-            mainView->getTimelineController().restoreProjectState(
-                info.tempo, info.timeSignatureNumerator, info.timeSignatureDenominator,
-                info.loopEnabled, info.loopStartBeats, info.loopEndBeats, info.markers,
-                info.timelineLengthBars);
-            mainView->applyInitialZoomForProject(info);
-        });
-        // A range set behind the controller's back is lost on the next loop toggle.
-        live->setProjectLoopRangeDispatcher([this](double startBeats, double endBeats) {
-            mainView->getTimelineController().dispatch(
-                SetLoopRegionBeatsEvent{startBeats, endBeats, false});
-        });
-        // The metronome, the punch region and the markers go the way the transport bar
-        // and the ruler send them, so the window shows what a remote front end set.
-        live->setTimelineHooks({
-            .metronome =
-                [engine] {
-                    return magda::MetronomeState{engine->isMetronomeEnabled(),
-                                                 engine->getCountInMode()};
-                },
-            .setMetronome =
-                [this, engine](const magda::MetronomeState& state) {
-                    engine->setMetronomeEnabled(state.enabled);
-                    engine->setCountInMode(state.countInMode);
-                    if (transportPanel) {
-                        transportPanel->setMetronomeEnabled(state.enabled);
-                        transportPanel->setCountInMode(state.countInMode);
-                    }
-                },
-            .punch =
-                [this] {
-                    const auto& punch = mainView->getTimelineController().getState().punch;
-                    magda::PunchState state;
-                    state.hasRegion = punch.isValid();
-                    if (state.hasRegion) {
-                        state.startBeats = punch.startBeats;
-                        state.endBeats = punch.endBeats;
-                        state.inEnabled = punch.punchInEnabled;
-                        state.outEnabled = punch.punchOutEnabled;
-                    }
-                    return state;
-                },
-            .setPunchRegion =
-                [this](double startBeats, double endBeats) {
-                    mainView->getTimelineController().dispatch(
-                        SetPunchRegionBeatsEvent{startBeats, endBeats});
-                },
-            .setPunchEnabled =
-                [this](bool inEnabled, bool outEnabled) {
-                    auto& timeline = mainView->getTimelineController();
-                    timeline.dispatch(SetPunchInEnabledEvent{inEnabled});
-                    timeline.dispatch(SetPunchOutEnabledEvent{outEnabled});
-                },
-            .clearPunch =
-                [this] { mainView->getTimelineController().dispatch(ClearPunchRegionEvent{}); },
-            .markers =
-                [this] {
-                    std::vector<magda::TimelineMarkerInfo> markers;
-                    for (const auto& marker : mainView->getTimelineController().getState().markers)
-                        markers.push_back({marker.id, marker.positionBeats, marker.name,
-                                           static_cast<std::uint32_t>(marker.colour.getARGB())});
-                    return markers;
-                },
-            .addMarker =
-                [this](double positionBeats, const juce::String& name,
-                       std::optional<std::uint32_t> colourArgb) {
-                    auto& timeline = mainView->getTimelineController();
-                    AddMarkerBeatsEvent event{positionBeats, name};
-                    if (colourArgb)
-                        event.colour = juce::Colour(*colourArgb);
-                    timeline.dispatch(event);
-                    // The new marker, or the one that was already at that place, is selected.
-                    return timeline.getState().selectedMarkerId;
-                },
-            .updateMarker =
-                [this](const magda::TimelineMarkerInfo& marker) {
-                    auto& timeline = mainView->getTimelineController();
-                    if (!std::ranges::contains(timeline.getState().markers, marker.id,
-                                               &TimelineMarker::id))
-                        return false;
-                    timeline.dispatch(UpdateMarkerEvent{marker.id, marker.positionBeats,
-                                                        marker.name,
-                                                        juce::Colour(marker.colourArgb)});
-                    return true;
-                },
-            .removeMarker =
-                [this](int markerId) {
-                    auto& timeline = mainView->getTimelineController();
-                    if (!std::ranges::contains(timeline.getState().markers, markerId,
-                                               &TimelineMarker::id))
-                        return false;
-                    timeline.dispatch(RemoveMarkerEvent{markerId});
-                    return true;
-                },
-            // An edit of time on every track takes the markers with it, as the Edit
-            // menu's own commands do; the command joins the caller's undo step.
-            .rippleMarkers =
-                [](magda::TimeRipple ripple, double startBeat, double endBeat) {
-                    const auto mode = ripple == magda::TimeRipple::Insert
-                                          ? RippleMarkersCommand::Mode::Insert
-                                          : ripple == magda::TimeRipple::Delete
-                                                ? RippleMarkersCommand::Mode::Delete
-                                                : RippleMarkersCommand::Mode::Duplicate;
-                    UndoManager::getInstance().executeCommand(
-                        std::make_unique<RippleMarkersCommand>(mode, startBeat, endBeat));
-                },
-            .applyTimelineLength =
-                [this](int bars) {
-                    auto& timeline = mainView->getTimelineController();
-                    timeline.dispatch(SetTimelineLengthBeatsEvent{
-                        static_cast<double>(bars) * timeline.getState().tempo.beatsPerBar()});
-                },
-        });
+        attachTimelineToApi(
+            *live, mainView->getTimelineController(), *engine,
+            {.metronomeChanged =
+                 [this](const magda::MetronomeState& state) {
+                     if (transportPanel) {
+                         transportPanel->setMetronomeEnabled(state.enabled);
+                         transportPanel->setCountInMode(state.countInMode);
+                     }
+                 },
+             .projectRestored =
+                 [this](const ProjectInfo& info) { mainView->applyInitialZoomForProject(info); }});
 
         // The AI console for a front end without this window: the panel's own console when
         // one exists, so both show one conversation; otherwise one kept off screen.
-        const auto chatConsole = [this]() -> daw::ui::AIChatConsoleContent& {
-            if (auto* console = daw::ui::AIChatConsoleContent::current())
-                return *console;
-            remoteChatConsole_ = std::make_unique<daw::ui::AIChatConsoleContent>();
-            remoteChatConsole_->setSize(480, 640);
-            return *remoteChatConsole_;
-        };
-        live->setChatHooks({
-            .chat = [chatConsole] { return chatConsole().remoteView(); },
-            .commands = [chatConsole] { return chatConsole().remoteCommands(); },
-            .send =
-                [chatConsole](const std::string& text) {
-                    return chatConsole().remoteSend(juce::String::fromUTF8(text.c_str()));
-                },
-            .cancel = [chatConsole] { chatConsole().remoteCancel(); },
-            .clear = [chatConsole] { chatConsole().remoteClear(); },
-            .aiSettings = [] { return magda::readAiSettings(Config::getInstance()); },
-            .updateAiSettings =
-                [](const magda::AiSettingsPatch& patch) {
-                    auto& config = Config::getInstance();
-                    auto problem = magda::applyAiSettings(config, patch);
-                    if (problem.empty())
-                        config.save();
-                    return problem;
-                },
-            .setEmbeddedModelLoaded =
-                [](bool loaded) {
-                    return magda::setEmbeddedModelLoaded(Config::getInstance(), loaded);
-                },
-        });
+        remoteChat_ = std::make_unique<daw::ui::RemoteChatBridge>(*live);
     }
 
     // Wire transport callbacks - just dispatch events, TimelineController notifies audio engine
@@ -1676,7 +1520,10 @@ MainWindow::MainComponent::~MainComponent() {
     SettingsWindow::setContext(nullptr, nullptr);
     focusTracker_.reset();
     cpuLoadWindow_.reset();
-    remoteChatConsole_.reset();
+    remoteChat_.reset();
+    if (auto* engine = getAudioEngine())
+        if (auto* live = dynamic_cast<magda::MagdaApiLive*>(&engine->getMagdaApi()))
+            detachTimelineFromApi(*live);
 
     // The stem service outlives us (static singleton); drop its reference to
     // this before members die.

@@ -395,6 +395,7 @@ set(TEST_SOURCES
     remote/test_remote_service.cpp
     remote/test_remote_settings.cpp
     remote/test_remote_timeline.cpp
+    remote/test_remote_windowless.cpp
     remote/test_remote_arrange.cpp
     remote/test_remote_media.cpp
     remote/test_remote_chat.cpp
