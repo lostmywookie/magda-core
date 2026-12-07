@@ -204,6 +204,14 @@ juce::String ConsoleTranscript::getPlainText() const {
     return text_.removeCharacters(juce::String::charToString(kDimMark));
 }
 
+std::vector<ConsoleTranscript::Entry> ConsoleTranscript::entries() const {
+    std::vector<Entry> result;
+    result.reserve(blocks_.size());
+    for (const auto& b : blocks_)
+        result.push_back({b.role == Role::User, b.text, b.dim, b.error, b.target});
+    return result;
+}
+
 void ConsoleTranscript::noteNextUserTarget(const juce::String& target) {
     int users = 0;
     for (const auto& b : blocks_)

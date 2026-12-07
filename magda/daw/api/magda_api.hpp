@@ -20,6 +20,7 @@ class GrooveApi;
 class PluginApi;
 class DeviceApi;
 class SettingsApi;
+class ChatApi;
 class MediaApi;
 class TimelineApi;
 
@@ -55,6 +56,7 @@ class MagdaApi {
     virtual GrooveApi& grooves() = 0;
     virtual SettingsApi& settings() = 0;
     virtual MediaApi& media() = 0;
+    virtual ChatApi& chat() = 0;
     virtual TimelineApi& timeline() = 0;
 };
 

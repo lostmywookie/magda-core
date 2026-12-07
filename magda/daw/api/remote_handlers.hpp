@@ -285,6 +285,16 @@ HandlerResult mediaRemoveFolder(MagdaApi&, const juce::var&, const RequestContex
 HandlerResult mediaGetFavorites(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult mediaSetFavorites(MagdaApi&, const juce::var&, const RequestContext&);
 
+// The AI console: the conversation a front end without MAGDA's window drives.
+HandlerResult chatGet(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult chatListCommands(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult chatSend(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult chatCancel(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult chatClear(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult aiGetSettings(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult aiUpdateSettings(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult aiSetEmbeddedModelLoaded(MagdaApi&, const juce::var&, const RequestContext&);
+
 // The transport bar and the ruler: metronome, count-in, punch region, markers
 HandlerResult metronomeGet(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult metronomeSet(MagdaApi&, const juce::var&, const RequestContext&);

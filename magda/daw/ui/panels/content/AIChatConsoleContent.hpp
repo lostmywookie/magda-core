@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -20,6 +21,7 @@
 #include "../../../../agents/llama_model_manager.hpp"
 #include "../../../../agents/mixing_agent.hpp"
 #include "../../../../agents/user_agents.hpp"
+#include "../../../api/chat_api.hpp"
 #include "../../../core/Config.hpp"
 #include "../../../core/MixAnalysisService.hpp"
 #include "../../../core/PluginPreferences.hpp"
@@ -109,7 +111,26 @@ class AIChatConsoleContent : public PanelContent,
     void multiClipSelectionChanged(const std::unordered_set<magda::ClipId>& clipIds) override;
     void chainNodeSelectionChanged(const magda::ChainNodePath& path) override;
 
+    // The console as the Remote API drives it (chat.*): the same log, agents and slash
+    // commands as the panel, so a front end without this window holds the same conversation.
+    /// The console to talk to: one on screen if there is one, else any; null when none exists.
+    static AIChatConsoleContent* current();
+    magda::ChatView remoteView();
+    std::vector<magda::ChatCommand> remoteCommands();
+    /// Sends a line as if typed and entered. @return empty, or why it was not sent.
+    std::string remoteSend(const juce::String& text);
+    void remoteCancel();
+    void remoteClear();
+
   private:
+    bool remoteBusy() const;
+    void clearChat();
+    /// Keyboard focus for the input, when there is a window to have it in.
+    void focusInput();
+    static juce::String configStatusText();
+    std::string remoteFingerprint_;
+    std::int64_t remoteRevision_ = 0;
+
     // Background thread for AI requests
     class RequestThread : public juce::Thread {
       public:

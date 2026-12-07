@@ -32,6 +32,19 @@ class ConsoleTranscript : public juce::Component, private juce::Timer {
     /// The log without display markers, for the clipboard.
     juce::String getPlainText() const;
 
+    /// One block of the log as it is drawn, for a front end that draws its own.
+    struct Entry {
+        bool user = false;
+        juce::String text;
+        bool dim = false;
+        bool error = false;
+        juce::String target;
+    };
+    std::vector<Entry> entries() const;
+    juce::String activity() const {
+        return activity_;
+    }
+
     /// Where your next message goes ("Bass"), shown as "YOU → Bass" above its bubble.
     void noteNextUserTarget(const juce::String& target);
 

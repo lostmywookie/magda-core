@@ -28,6 +28,7 @@
 
 #include "magda/daw/api/alias_api.hpp"
 #include "magda/daw/api/automation_api.hpp"
+#include "magda/daw/api/chat_api.hpp"
 #include "magda/daw/api/clip_api.hpp"
 #include "magda/daw/api/device_api.hpp"
 #include "magda/daw/api/focused_api.hpp"
@@ -2441,8 +2442,118 @@ class MockMediaApi : public MediaApi {
     }
 };
 
+/** An AI console that answers nothing: it records what it was sent and stays "thinking". */
+class MockChatApi : public ChatApi {
+  public:
+    bool available = true;
+    bool busy = false;
+    std::vector<ChatBlock> blocks;
+    std::int64_t revision = 1;
+    /// What send() answers instead of sending, when set.
+    std::string refusal;
+    std::vector<std::string> sent;
+    int cancels = 0;
+    int clears = 0;
+
+    /// Empty for a MAGDA without the AI settings.
+    std::optional<AiSettings> settings = defaultSettings();
+    std::vector<AiSettingsPatch> patches;
+    std::string settingsProblem;
+    std::string loadProblem;
+
+    static AiSettings defaultSettings() {
+        AiSettings result;
+        result.preset = "local_embedded";
+        result.presets = {{"local_embedded", "Local (Embedded)"},
+                          {"cloud_anthropic", "Cloud (Anthropic)"}};
+        result.providers = {{"openai_chat", "OpenAI", false, {"gpt-5"}},
+                            {"anthropic", "Anthropic", false, {"claude-opus-5"}}};
+        result.agentProviders = {"openai_chat", "anthropic", "llama_local"};
+        result.agents = {{"command", "llama_local", ""}, {"music", "llama_local", ""}};
+        result.localServerUrl = "http://localhost:11434/v1";
+        return result;
+    }
+
+    ChatView chat() override {
+        ChatView view;
+        view.available = available;
+        if (!available)
+            return view;
+        view.busy = busy;
+        view.activity = busy ? "Thinking" : "";
+        view.blocks = blocks;
+        view.revision = revision;
+        view.status = "Mock model";
+        return view;
+    }
+    std::vector<ChatCommand> commands() override {
+        return {{"theme", "Design a colour theme", "/theme <description>"},
+                {"groove", "Write with a groove", "/groove <name> <request>"}};
+    }
+    std::string send(const std::string& text) override {
+        if (!refusal.empty())
+            return refusal;
+        sent.push_back(text);
+        blocks.push_back({true, text, false, false, ""});
+        blocks.push_back({false, "Thinking", true, false, ""});
+        busy = true;
+        ++revision;
+        return {};
+    }
+    void cancel() override {
+        ++cancels;
+        busy = false;
+        blocks.push_back({false, "[cancelled]", false, false, ""});
+        ++revision;
+    }
+    void clear() override {
+        ++clears;
+        busy = false;
+        blocks.clear();
+        ++revision;
+    }
+
+    std::optional<AiSettings> aiSettings() override {
+        return settings;
+    }
+    std::string updateAiSettings(const AiSettingsPatch& patch) override {
+        if (!settingsProblem.empty())
+            return settingsProblem;
+        patches.push_back(patch);
+        if (patch.preset)
+            settings->preset = *patch.preset;
+        if (!patch.agents.empty()) {
+            settings->preset = "advanced";
+            settings->agents = patch.agents;
+        }
+        for (const auto& [provider, key] : patch.keys)
+            for (auto& known : settings->providers)
+                if (known.id == provider)
+                    known.hasKey = !key.empty();
+        if (patch.localServerUrl)
+            settings->localServerUrl = *patch.localServerUrl;
+        if (patch.localServerModel)
+            settings->localServerModel = *patch.localServerModel;
+        if (patch.localServerKey)
+            settings->localServerHasKey = !patch.localServerKey->empty();
+        if (patch.embeddedModelPath)
+            settings->embeddedModelPath = *patch.embeddedModelPath;
+        if (patch.toolLoop)
+            settings->toolLoop = *patch.toolLoop;
+        return {};
+    }
+    std::string setEmbeddedModelLoaded(bool loaded) override {
+        if (!loadProblem.empty())
+            return loadProblem;
+        settings->embeddedModelLoading = loaded;
+        settings->embeddedModelLoaded = false;
+        return {};
+    }
+};
+
 class MockMagdaApi : public MagdaApi {
   public:
+    MockChatApi chat_;
     MockSelectionApi selection_;
     StubAutomationApi automation_;
     StubAliasApi aliases_;
@@ -2508,6 +2619,9 @@ class MockMagdaApi : public MagdaApi {
     }
     MediaApi& media() override {
         return media_;
+    }
+    ChatApi& chat() override {
+        return chat_;
     }
     TimelineApi& timeline() override {
         return timeline_;

@@ -60741,6 +60741,1218 @@
       "x-transport-scoped": false
     },
     {
+      "name": "chat.get",
+      "summary": "Read the AI console: the conversation as blocks, whether a request runs and what it is doing; with sinceRevision an unchanged log is answered without its blocks",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sinceRevision",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "activity": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "target": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "unchanged": {
+              "type": "boolean"
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "magda"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "dim": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "boolean"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "text",
+                  "dim",
+                  "error",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "busy",
+            "activity",
+            "revision",
+            "target",
+            "agent",
+            "status",
+            "unchanged"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "chat.listCommands",
+      "summary": "List the AI console's slash commands",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "commands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "usage": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "description",
+                  "usage"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "commands"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "chat.send",
+      "summary": "Send a line to the AI console as if typed there; the answer arrives in chat.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16000
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "activity": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "target": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "unchanged": {
+              "type": "boolean"
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "magda"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "dim": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "boolean"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "text",
+                  "dim",
+                  "error",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "busy",
+            "activity",
+            "revision",
+            "target",
+            "agent",
+            "status",
+            "unchanged"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "chat.cancel",
+      "summary": "Stop the AI console's running request",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "activity": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "target": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "unchanged": {
+              "type": "boolean"
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "magda"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "dim": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "boolean"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "text",
+                  "dim",
+                  "error",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "busy",
+            "activity",
+            "revision",
+            "target",
+            "agent",
+            "status",
+            "unchanged"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "chat.clear",
+      "summary": "Empty the AI console's log and the agents' memory of the conversation, stopping a running request first",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "activity": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "target": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "unchanged": {
+              "type": "boolean"
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "magda"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "dim": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "boolean"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "text",
+                  "dim",
+                  "error",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "available",
+            "busy",
+            "activity",
+            "revision",
+            "target",
+            "agent",
+            "status",
+            "unchanged"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "edit",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "ai.getSettings",
+      "summary": "Read which model answers the AI console: the preset, each agent's provider and model, which providers have an API key stored (never the keys), the local server and the embedded model",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string"
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hasKey": {
+                    "type": "boolean"
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hasKey",
+                  "models"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "agentProviders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "provider",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "localServer": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "hasKey": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "url",
+                "model",
+                "hasKey"
+              ],
+              "additionalProperties": false
+            },
+            "embeddedModel": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "loading": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "loaded",
+                "loading",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "toolLoop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "preset",
+            "presets",
+            "providers",
+            "agentProviders",
+            "agents",
+            "localServer",
+            "embeddedModel",
+            "toolLoop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "read",
+      "x-required-scope": "read",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "ai.updateSettings",
+      "summary": "Choose a preset or set agents one by one (which makes the preset \"advanced\"), store or forget API keys (an empty key forgets), set the local server, the embedded model's file or the tool loop; a field left out keeps its value",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "preset",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "agents",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "model": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "role",
+                "provider"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "name": "keys",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "key": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "provider",
+                "key"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "name": "localServer",
+          "required": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "key": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "embeddedModelPath",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "toolLoop",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string"
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hasKey": {
+                    "type": "boolean"
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hasKey",
+                  "models"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "agentProviders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "provider",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "localServer": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "hasKey": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "url",
+                "model",
+                "hasKey"
+              ],
+              "additionalProperties": false
+            },
+            "embeddedModel": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "loading": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "loaded",
+                "loading",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "toolLoop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "preset",
+            "presets",
+            "providers",
+            "agentProviders",
+            "agents",
+            "localServer",
+            "embeddedModel",
+            "toolLoop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
+      "name": "ai.setEmbeddedModelLoaded",
+      "summary": "Load the embedded model's file into memory, or let it go; loading takes a while and ai.getSettings says when it is done",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "loaded",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string"
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hasKey": {
+                    "type": "boolean"
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "hasKey",
+                  "models"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "agentProviders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "provider",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "localServer": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "hasKey": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "url",
+                "model",
+                "hasKey"
+              ],
+              "additionalProperties": false
+            },
+            "embeddedModel": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "loading": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "loaded",
+                "loading",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "toolLoop": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "preset",
+            "presets",
+            "providers",
+            "agentProviders",
+            "agents",
+            "localServer",
+            "embeddedModel",
+            "toolLoop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/validation_failed"
+        },
+        {
+          "$ref": "#/components/errors/internal_error"
+        },
+        {
+          "$ref": "#/components/errors/not_found"
+        },
+        {
+          "$ref": "#/components/errors/conflict"
+        },
+        {
+          "$ref": "#/components/errors/timeout"
+        },
+        {
+          "$ref": "#/components/errors/cancelled"
+        },
+        {
+          "$ref": "#/components/errors/too_many_requests"
+        },
+        {
+          "$ref": "#/components/errors/permission_denied"
+        }
+      ],
+      "x-access": "write",
+      "x-required-scope": "settings",
+      "x-transport-scoped": false
+    },
+    {
       "name": "metronome.get",
       "summary": "Get whether the metronome clicks and what is counted in before recording",
       "paramStructure": "by-name",

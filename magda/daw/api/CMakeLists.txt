@@ -26,6 +26,7 @@ target_sources(magda_daw PRIVATE
     remote_parameter_handlers.cpp
     remote_sidechain_handlers.cpp
     remote_settings_handlers.cpp
+    remote_chat_handlers.cpp
     remote_media_handlers.cpp
     remote_timeline_handlers.cpp
     remote_arrange_handlers.cpp
@@ -77,6 +78,8 @@ target_sources(magda_daw PRIVATE
     plugin_api_live.hpp
     settings_api.hpp
     settings_api_live.hpp
+    chat_api.hpp
+    chat_api_live.hpp
     media_api.hpp
     media_api_live.hpp
     timeline_api.hpp

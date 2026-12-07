@@ -10,6 +10,7 @@
 #include "focused_api_live.hpp"
 #include "groove_api_live.hpp"
 #include "magda_api.hpp"
+#include "chat_api_live.hpp"
 #include "media_api_live.hpp"
 #include "midi_api_live.hpp"
 #include "plugin_api_live.hpp"
@@ -79,6 +80,14 @@ class MagdaApiLive : public MagdaApi {
     }
     TimelineApi& timeline() override {
         return timeline_;
+    }
+    ChatApi& chat() override {
+        return chat_;
+    }
+
+    /** Wire the AI console: the application owns it, as a panel or out of sight. */
+    void setChatHooks(ChatApiLive::Hooks hooks) {
+        chat_.setHooks(std::move(hooks));
     }
 
     /** Wire the metronome, punch region and markers to the application's timeline. */
@@ -170,6 +179,7 @@ class MagdaApiLive : public MagdaApi {
     GrooveApiLive grooves_;
     SettingsApiLive settings_;
     MediaApiLive media_;
+    ChatApiLive chat_;
     TimelineApiLive timeline_;
 };
 

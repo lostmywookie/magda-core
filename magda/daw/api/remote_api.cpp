@@ -5416,6 +5416,202 @@ OperationRegistry::OperationRegistry() {
         mediaFavoritesSchema);
 
     // -----------------------------------------------------------------------
+    // The AI console.
+    //
+    // The conversation lives in the console panel; a line sent here is a line typed
+    // there. What an agent then changes in the project it changes through this API's
+    // own operations, each its own undo step, so sending is a control operation. It
+    // needs `edit` all the same: the reply may rewrite the project.
+    // -----------------------------------------------------------------------
+    const auto chatSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "available":{"type":"boolean"},
+            "busy":{"type":"boolean"},
+            "activity":{"type":"string"},
+            "revision":{"type":"integer"},
+            "target":{"type":"string"},
+            "agent":{"type":"string"},
+            "status":{"type":"string"},
+            "unchanged":{"type":"boolean"},
+            "blocks":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "role":{"type":"string","enum":["user","magda"]},
+                    "text":{"type":"string"},
+                    "dim":{"type":"boolean"},
+                    "error":{"type":"boolean"},
+                    "target":{"type":"string"}
+                },
+                "required":["role","text","dim","error","target"],
+                "additionalProperties":false
+            }}
+        },
+        "required":["available","busy","activity","revision","target","agent","status",
+                    "unchanged"],
+        "additionalProperties":false
+    })json");
+    add("chat.get",
+        "Read the AI console: the conversation as blocks, whether a request runs and what it "
+        "is doing; with sinceRevision an unchanged log is answered without its blocks",
+        OperationAccess::Read, &handlers::chatGet, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"sinceRevision":{"type":"integer"}},
+            "additionalProperties":false
+        })json"),
+        chatSchema);
+    add("chat.listCommands", "List the AI console's slash commands", OperationAccess::Read,
+        &handlers::chatListCommands, emptyObjectSchema(), parseSchema(R"json({
+            "type":"object",
+            "properties":{"commands":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "name":{"type":"string"},
+                    "description":{"type":"string"},
+                    "usage":{"type":"string"}
+                },
+                "required":["name","description","usage"],"additionalProperties":false
+            }}},
+            "required":["commands"],"additionalProperties":false
+        })json"));
+    add("chat.send",
+        "Send a line to the AI console as if typed there; the answer arrives in chat.get",
+        OperationAccess::Control, &handlers::chatSend, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"text":{"type":"string","minLength":1,"maxLength":16000}},
+            "required":["text"],"additionalProperties":false
+        })json"),
+        chatSchema);
+    add("chat.cancel", "Stop the AI console's running request", OperationAccess::Control,
+        &handlers::chatCancel, emptyObjectSchema(), chatSchema);
+    add("chat.clear",
+        "Empty the AI console's log and the agents' memory of the conversation, stopping a "
+        "running request first",
+        OperationAccess::Control, &handlers::chatClear, emptyObjectSchema(), chatSchema);
+
+    // -----------------------------------------------------------------------
+    // Which model answers: presets, per-agent providers, API keys, the local server.
+    //
+    // A key goes in and never comes out: the settings say only whether one is stored.
+    // -----------------------------------------------------------------------
+    const auto aiSettingsSchema = parseSchema(R"json({
+        "type":"object",
+        "properties":{
+            "preset":{"type":"string"},
+            "presets":{"type":"array","items":{
+                "type":"object",
+                "properties":{"id":{"type":"string"},"name":{"type":"string"}},
+                "required":["id","name"],
+                "additionalProperties":false
+            }},
+            "providers":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "id":{"type":"string"},
+                    "name":{"type":"string"},
+                    "hasKey":{"type":"boolean"},
+                    "models":{"type":"array","items":{"type":"string"}}
+                },
+                "required":["id","name","hasKey","models"],
+                "additionalProperties":false
+            }},
+            "agentProviders":{"type":"array","items":{"type":"string"}},
+            "agents":{"type":"array","items":{
+                "type":"object",
+                "properties":{
+                    "role":{"type":"string"},
+                    "provider":{"type":"string"},
+                    "model":{"type":"string"}
+                },
+                "required":["role","provider","model"],
+                "additionalProperties":false
+            }},
+            "localServer":{
+                "type":"object",
+                "properties":{
+                    "url":{"type":"string"},
+                    "model":{"type":"string"},
+                    "hasKey":{"type":"boolean"}
+                },
+                "required":["url","model","hasKey"],
+                "additionalProperties":false
+            },
+            "embeddedModel":{
+                "type":"object",
+                "properties":{
+                    "path":{"type":"string"},
+                    "loaded":{"type":"boolean"},
+                    "loading":{"type":"boolean"},
+                    "error":{"type":"string"}
+                },
+                "required":["path","loaded","loading","error"],
+                "additionalProperties":false
+            },
+            "toolLoop":{"type":"boolean"}
+        },
+        "required":["preset","presets","providers","agentProviders","agents","localServer",
+                    "embeddedModel","toolLoop"],
+        "additionalProperties":false
+    })json");
+    add("ai.getSettings",
+        "Read which model answers the AI console: the preset, each agent's provider and model, "
+        "which providers have an API key stored (never the keys), the local server and the "
+        "embedded model",
+        OperationAccess::Read, &handlers::aiGetSettings, emptyObjectSchema(), aiSettingsSchema);
+    add("ai.updateSettings",
+        "Choose a preset or set agents one by one (which makes the preset \"advanced\"), store "
+        "or forget API keys (an empty key forgets), set the local server, the embedded model's "
+        "file or the tool loop; a field left out keeps its value",
+        OperationAccess::Control, &handlers::aiUpdateSettings, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "preset":{"type":"string","minLength":1,"maxLength":64},
+                "agents":{"type":"array","minItems":1,"maxItems":16,"items":{
+                    "type":"object",
+                    "properties":{
+                        "role":{"type":"string","minLength":1,"maxLength":32},
+                        "provider":{"type":"string","minLength":1,"maxLength":32},
+                        "model":{"type":"string","maxLength":200}
+                    },
+                    "required":["role","provider"],
+                    "additionalProperties":false
+                }},
+                "keys":{"type":"array","minItems":1,"maxItems":16,"items":{
+                    "type":"object",
+                    "properties":{
+                        "provider":{"type":"string","minLength":1,"maxLength":32},
+                        "key":{"type":"string","maxLength":4096}
+                    },
+                    "required":["provider","key"],
+                    "additionalProperties":false
+                }},
+                "localServer":{
+                    "type":"object",
+                    "properties":{
+                        "url":{"type":"string","maxLength":2048},
+                        "model":{"type":"string","maxLength":200},
+                        "key":{"type":"string","maxLength":4096}
+                    },
+                    "additionalProperties":false
+                },
+                "embeddedModelPath":{"type":"string","maxLength":2048},
+                "toolLoop":{"type":"boolean"}
+            },
+            "additionalProperties":false
+        })json"),
+        aiSettingsSchema);
+    add("ai.setEmbeddedModelLoaded",
+        "Load the embedded model's file into memory, or let it go; loading takes a while and "
+        "ai.getSettings says when it is done",
+        OperationAccess::Control, &handlers::aiSetEmbeddedModelLoaded, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{"loaded":{"type":"boolean"}},
+            "required":["loaded"],
+            "additionalProperties":false
+        })json"),
+        aiSettingsSchema);
+
+    // -----------------------------------------------------------------------
     // The transport bar and the ruler: metronome, count-in, punch region, markers.
     //
     // What a recording needs besides the record button, and the named places of a
@@ -6124,6 +6320,13 @@ OperationRegistry::OperationRegistry() {
         {"media.cancelIndex", Scope::Settings},
         {"media.removeFolder", Scope::Settings},
         {"media.setFavorites", Scope::Settings},
+
+        // A reply of the AI console may rewrite the project.
+        {"chat.send", Scope::Edit},
+        {"chat.cancel", Scope::Edit},
+        {"chat.clear", Scope::Edit},
+        {"ai.updateSettings", Scope::Settings},
+        {"ai.setEmbeddedModelLoaded", Scope::Settings},
 
         // How a recording is made is the transport's; the named places of a song
         // are project content.

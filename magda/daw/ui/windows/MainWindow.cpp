@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../../agents/ai_settings.hpp"
 #include "../../api/magda_api_live.hpp"
 #include "../../api/remote_api_host.hpp"
 #include "../../api/remote_clients.hpp"
@@ -30,6 +31,7 @@
 #include "../panels/PanelFocusTracker.hpp"
 #include "../panels/RightPanel.hpp"
 #include "../panels/TransportPanel.hpp"
+#include "../panels/content/AIChatConsoleContent.hpp"
 #include "../state/KeyMappingStore.hpp"
 #include "../state/TimelineController.hpp"
 #include "../state/MarkerRippleCommand.hpp"
@@ -1419,6 +1421,39 @@ void MainWindow::MainComponent::setupAudioEngineCallbacks(AudioEngine* engine) {
                         static_cast<double>(bars) * timeline.getState().tempo.beatsPerBar()});
                 },
         });
+
+        // The AI console for a front end without this window: the panel's own console when
+        // one exists, so both show one conversation; otherwise one kept off screen.
+        const auto chatConsole = [this]() -> daw::ui::AIChatConsoleContent& {
+            if (auto* console = daw::ui::AIChatConsoleContent::current())
+                return *console;
+            remoteChatConsole_ = std::make_unique<daw::ui::AIChatConsoleContent>();
+            remoteChatConsole_->setSize(480, 640);
+            return *remoteChatConsole_;
+        };
+        live->setChatHooks({
+            .chat = [chatConsole] { return chatConsole().remoteView(); },
+            .commands = [chatConsole] { return chatConsole().remoteCommands(); },
+            .send =
+                [chatConsole](const std::string& text) {
+                    return chatConsole().remoteSend(juce::String::fromUTF8(text.c_str()));
+                },
+            .cancel = [chatConsole] { chatConsole().remoteCancel(); },
+            .clear = [chatConsole] { chatConsole().remoteClear(); },
+            .aiSettings = [] { return magda::readAiSettings(Config::getInstance()); },
+            .updateAiSettings =
+                [](const magda::AiSettingsPatch& patch) {
+                    auto& config = Config::getInstance();
+                    auto problem = magda::applyAiSettings(config, patch);
+                    if (problem.empty())
+                        config.save();
+                    return problem;
+                },
+            .setEmbeddedModelLoaded =
+                [](bool loaded) {
+                    return magda::setEmbeddedModelLoaded(Config::getInstance(), loaded);
+                },
+        });
     }
 
     // Wire transport callbacks - just dispatch events, TimelineController notifies audio engine
@@ -1641,6 +1676,7 @@ MainWindow::MainComponent::~MainComponent() {
     SettingsWindow::setContext(nullptr, nullptr);
     focusTracker_.reset();
     cpuLoadWindow_.reset();
+    remoteChatConsole_.reset();
 
     // The stem service outlives us (static singleton); drop its reference to
     // this before members die.

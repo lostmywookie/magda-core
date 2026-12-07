@@ -1094,7 +1094,7 @@ void AIChatConsoleContent::RequestThread::run() {
             safeThis->processing_ = false;
             safeThis->chatHistory_.setActivity({});
             safeThis->restoreSendIcon();
-            safeThis->inputBox_->grabKeyboardFocus();
+            safeThis->focusInput();
             juce::MouseCursor::hideWaitCursor();
         });
 }
@@ -1103,8 +1103,17 @@ void AIChatConsoleContent::RequestThread::run() {
 // AIChatConsoleContent
 // ============================================================================
 
+namespace {
+/// Every console alive, oldest first; message thread only.
+std::vector<AIChatConsoleContent*>& consoleInstances() {
+    static std::vector<AIChatConsoleContent*> all;
+    return all;
+}
+}  // namespace
+
 AIChatConsoleContent::AIChatConsoleContent() {
     setName("AI Chat");
+    consoleInstances().push_back(this);
 
     auto monoFont = FontManager::getInstance().getMonoFont(13.0f);
     chatHistory_.setEmptyHint("Describe what you want to hear. MAGDA writes clips, edits "
@@ -1214,14 +1223,7 @@ AIChatConsoleContent::AIChatConsoleContent() {
     clearButton_.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     clearButton_.setTooltip("Clear chat");
     clearButton_.setAlpha(0.35f);
-    clearButton_.onClick = [this]() {
-        chatHistory_.setText(juce::String::charToString(0x25C6) + " MAGDA\n\n");
-        // The visible chat is one shared buffer across views, so clearing it
-        // wipes every view's conversation memory too.
-        conversation_.clearAll();
-        agentFollowUp_ = {};
-        setActiveAgent({});
-    };
+    clearButton_.onClick = [this]() { clearChat(); };
     addAndMakeVisible(clearButton_);
 
     // Copy chat button
@@ -1341,6 +1343,7 @@ AIChatConsoleContent::AIChatConsoleContent() {
 }
 
 AIChatConsoleContent::~AIChatConsoleContent() {
+    std::erase(consoleInstances(), this);
     magda::MixAnalysisService::getInstance().removeListener(this);
     magda::ViewModeController::getInstance().removeListener(this);
     if (inputBox_) {
@@ -1528,7 +1531,7 @@ void AIChatConsoleContent::cancelRequest() {
 
     appendToChat("[cancelled]\n");
     inputBox_->setEnabled(true);
-    inputBox_->grabKeyboardFocus();
+    focusInput();
     restoreSendIcon();
 }
 
@@ -1818,7 +1821,7 @@ void AIChatConsoleContent::onActivated() {
     updateConfigStatus();
     updateAnalysisChip();
     if (isShowing())
-        inputBox_->grabKeyboardFocus();
+        focusInput();
 }
 
 void AIChatConsoleContent::onDeactivated() {
@@ -2369,7 +2372,7 @@ void AIChatConsoleContent::updateContextBar() {
     repaint();
 }
 
-void AIChatConsoleContent::updateConfigStatus() {
+juce::String AIChatConsoleContent::configStatusText() {
     auto& config = magda::Config::getInstance();
     auto preset = config.getAIPreset();
     auto musicCfg = config.getAgentLLMConfig(magda::role::MUSIC);
@@ -2398,12 +2401,23 @@ void AIChatConsoleContent::updateConfigStatus() {
         status += juce::String::fromUTF8(" \xc2\xb7 ") + juce::String(musicCfg.model);
     }
 
-    // If embedded local provider, show model status + toggle button
+    // The embedded provider runs one file: say which, or that none is in memory.
+    if (isLocalPreset()) {
+        auto& mgr = magda::LlamaModelManager::getInstance();
+        status += juce::String::fromUTF8(" \xc2\xb7 ") +
+                  (mgr.isLoaded() ? juce::File(mgr.getLoadedModelPath()).getFileName()
+                                  : juce::String("No model loaded"));
+    }
+    return status;
+}
+
+void AIChatConsoleContent::updateConfigStatus() {
+    const auto status = configStatusText();
+
+    // If embedded local provider, show the load/unload button beside the status
     if (isLocalPreset() && serverToggleButton_) {
         auto& mgr = magda::LlamaModelManager::getInstance();
         if (mgr.isLoaded()) {
-            auto modelName = juce::File(mgr.getLoadedModelPath()).getFileName();
-            status += juce::String::fromUTF8(" \xc2\xb7 ") + modelName;
             serverToggleButton_->updateSvgData(BinaryData::server_stop_svg,
                                                BinaryData::server_stop_svgSize);
             serverToggleButton_->setNormalColor(juce::Colours::limegreen);
@@ -2411,7 +2425,6 @@ void AIChatConsoleContent::updateConfigStatus() {
             serverToggleButton_->setVisible(true);
             configStatusLabel_.setColour(juce::Label::textColourId, juce::Colours::limegreen);
         } else {
-            status += juce::String::fromUTF8(" \xc2\xb7 No model loaded");
             serverToggleButton_->updateSvgData(BinaryData::server_play_svg,
                                                BinaryData::server_play_svgSize);
             serverToggleButton_->setNormalColor(ActiveTheme::getSecondaryTextColour());
@@ -2624,7 +2637,7 @@ void AIChatConsoleContent::insertParamAlias(const juce::String& pluginAlias,
 
     suppressAutocompleteForContent_ = inputDocument_.getAllContent();
     hideAutocomplete();
-    inputBox_->grabKeyboardFocus();
+    focusInput();
 }
 
 void AIChatConsoleContent::insertAlias(const juce::String& alias) {
@@ -2657,7 +2670,7 @@ void AIChatConsoleContent::insertAlias(const juce::String& alias) {
 
     suppressAutocompleteForContent_ = inputDocument_.getAllContent();
     hideAutocomplete();
-    inputBox_->grabKeyboardFocus();
+    focusInput();
 }
 
 bool AIChatConsoleContent::keyPressed(const juce::KeyPress& key, juce::Component*) {
@@ -3079,7 +3092,7 @@ void AIChatConsoleContent::insertSlashCommand(const juce::String& command) {
 
     suppressAutocompleteForContent_ = inputDocument_.getAllContent();
     hideAutocomplete();
-    inputBox_->grabKeyboardFocus();
+    focusInput();
 }
 
 // ============================================================================
@@ -3531,6 +3544,125 @@ void AIChatConsoleContent::clearInput() {
         inputBox_->moveCaretToTop(false);
         inputBox_->repaint();
     }
+}
+
+// ============================================================================
+// The console as the Remote API drives it
+// ============================================================================
+
+AIChatConsoleContent* AIChatConsoleContent::current() {
+    auto& all = consoleInstances();
+    for (auto* console : all)
+        if (console->isShowing())
+            return console;
+    return all.empty() ? nullptr : all.front();
+}
+
+void AIChatConsoleContent::focusInput() {
+    if (inputBox_ && isShowing())
+        inputBox_->grabKeyboardFocus();
+}
+
+void AIChatConsoleContent::clearChat() {
+    chatHistory_.setText(juce::String::charToString(0x25C6) + " MAGDA\n\n");
+    // The visible chat is one shared buffer across views, so clearing it
+    // wipes every view's conversation memory too.
+    conversation_.clearAll();
+    agentFollowUp_ = {};
+    setActiveAgent({});
+}
+
+bool AIChatConsoleContent::remoteBusy() const {
+    return processing_ || (controllerThread_ && controllerThread_->isThreadRunning()) ||
+           (themeThread_ && themeThread_->isThreadRunning());
+}
+
+magda::ChatView AIChatConsoleContent::remoteView() {
+    magda::ChatView view;
+    view.available = true;
+    view.busy = remoteBusy();
+    view.activity = chatHistory_.activity().toStdString();
+    view.target = (contextEnabled_ ? contextText_ : juce::String()).toStdString();
+    view.agent = activeAgent_.toStdString();
+    view.status = configStatusText().toStdString();
+
+    for (const auto& entry : chatHistory_.entries()) {
+        magda::ChatBlock block;
+        block.user = entry.user;
+        block.dim = entry.dim;
+        block.error = entry.error;
+        block.target = entry.target.toStdString();
+        // The dots after "Thinking" are this window's animation: a front end draws its
+        // own, and the log does not count as changed every time one is added.
+        const bool thinking = !entry.user && entry.text.startsWith("Thinking") &&
+                              entry.text.substring(8).containsOnly(".");
+        block.text = thinking ? std::string("Thinking") : entry.text.toStdString();
+        view.blocks.push_back(std::move(block));
+    }
+
+    // A revision that moves only when what a front end shows moved.
+    std::string fingerprint = view.activity;
+    fingerprint += view.busy ? "\x1f" "1" : "\x1f" "0";
+    for (const auto* field : {&view.target, &view.agent, &view.status}) {
+        fingerprint += '\x1f';
+        fingerprint += *field;
+    }
+    for (const auto& block : view.blocks) {
+        fingerprint += '\x1e';
+        fingerprint += block.user ? 'u' : 'm';
+        fingerprint += block.dim ? 'd' : '-';
+        fingerprint += block.error ? 'e' : '-';
+        fingerprint += block.target;
+        fingerprint += '\x1f';
+        fingerprint += block.text;
+    }
+    if (remoteRevision_ == 0 || fingerprint != remoteFingerprint_) {
+        remoteFingerprint_ = std::move(fingerprint);
+        ++remoteRevision_;
+    }
+    view.revision = remoteRevision_;
+    return view;
+}
+
+std::vector<magda::ChatCommand> AIChatConsoleContent::remoteCommands() {
+    if (!slashRegistry_)
+        buildSlashCommands();
+    syncUserAgentCommands();
+    std::vector<magda::ChatCommand> commands;
+    for (const auto& command : slashRegistry_->all())
+        commands.push_back({command.name.toStdString(), command.description.toStdString(),
+                            command.usage.toStdString()});
+    return commands;
+}
+
+std::string AIChatConsoleContent::remoteSend(const juce::String& text) {
+    const auto line = text.trim();
+    if (line.isEmpty())
+        return "there is nothing to send";
+    if (remoteBusy())
+        return "MAGDA is still answering";
+    sendMessage(line);
+    return {};
+}
+
+void AIChatConsoleContent::remoteCancel() {
+    cancelRequest();
+    // /theme and /controller run on threads of their own; each says in the log how it ended.
+    if (controllerThread_ && controllerThread_->isThreadRunning()) {
+        if (controllerAgent_)
+            controllerAgent_->requestCancel();
+        controllerThread_->signalThreadShouldExit();
+    }
+    if (themeThread_ && themeThread_->isThreadRunning()) {
+        if (themeAgent_)
+            themeAgent_->requestCancel();
+        themeThread_->signalThreadShouldExit();
+    }
+}
+
+void AIChatConsoleContent::remoteClear() {
+    remoteCancel();
+    clearChat();
 }
 
 }  // namespace magda::daw::ui

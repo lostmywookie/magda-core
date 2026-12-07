@@ -27,6 +27,8 @@ set(AGENTS_SOURCES
     llm_config_utils.hpp
     llm_presets.hpp
     llm_presets.cpp
+    ai_settings.hpp
+    ai_settings.cpp
     command_agent.hpp
     command_agent.cpp
     command_model.hpp
