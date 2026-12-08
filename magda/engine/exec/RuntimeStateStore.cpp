@@ -399,11 +399,11 @@ RuntimeStateIds collectRuntimeStateIds(const std::vector<TrackInfo>& tracks,
     const auto collectTrack = [&ids](const TrackInfo& track) {
         ids.tracks.insert(track.id);
 
-        // A take may run while the track is armed and has an input of that
-        // material. Arm, not monitorsInput(): a track that is only listening
-        // compiles the same input op, so the plan cannot say when a take ends
-        // (#2465).
-        if (track.takesExternalInput() && track.recordArmed) {
+        // A take may run while Record writes to the track (armed, or the current
+        // one with none armed) and it has an input of that material. That, not
+        // monitorsInput(): a track that is only listening compiles the same input
+        // op, so the plan cannot say when a take ends (#2465).
+        if (track.takesExternalInput() && track.recordsInput()) {
             if (!track.audioInputDevice.isEmpty())
                 ids.takes.insert(TakeKey{track.id, RecordMaterial::audio});
             if (!track.midiInputDevice.isEmpty())

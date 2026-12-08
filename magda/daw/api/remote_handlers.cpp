@@ -4458,6 +4458,11 @@ HandlerResult selectionSet(MagdaApi& api, const juce::var& input, const RequestC
         selection.clearNoteSelection();
     }
 
+    // Clips of another track may be selected beside the track a request names, and the
+    // selection is then theirs. The track it named is still the one being worked on.
+    if (dto->trackId)
+        selection.setCurrentTrack(*dto->trackId);
+
     return HandlerResult::ok(toJson(makeSelectionDto(api)));
 }
 

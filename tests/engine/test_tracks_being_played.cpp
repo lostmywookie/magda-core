@@ -115,10 +115,56 @@ TEST_CASE("The current track with an Auto monitor is being played", "[engine]") 
         CHECK(project.played() == std::set<TrackId>{project.ids[3]});
         CHECK_FALSE(project.track(1).current);
     }
-    SECTION("not with its monitor off") {
+    SECTION("not with its monitor off, though Record writes to it") {
         project.track(1).inputMonitor = InputMonitorMode::Off;
         project.selection.selectTrack(project.ids[1]);
+        CHECK(project.track(1).recordsInput());
         CHECK(project.played().empty());
+    }
+}
+
+TEST_CASE("Record writes to the current track while no track is armed", "[engine]") {
+    Project project;
+    for (int i = 0; i < 4; ++i)
+        CHECK_FALSE(project.track(i).recordsInput());
+
+    project.selection.selectTrack(project.ids[1]);
+    CHECK(project.track(1).recordsInput());
+    CHECK_FALSE(project.track(1).recordArmed);
+    CHECK_FALSE(project.track(0).recordsInput());
+
+    SECTION("it follows the current track") {
+        project.selection.selectTrack(project.ids[3]);
+        CHECK(project.track(3).recordsInput());
+        CHECK_FALSE(project.track(1).recordsInput());
+    }
+    SECTION("it stays when nothing is selected") {
+        project.selection.clearSelection();
+        CHECK(project.track(1).recordsInput());
+    }
+    SECTION("whatever its monitor says") {
+        project.tracks.setTrackInputMonitor(project.ids[1], InputMonitorMode::Off);
+        CHECK(project.track(1).recordsInput());
+        CHECK_FALSE(project.track(1).monitorsInput());
+    }
+    SECTION("an armed track takes Record from it, and gives it back") {
+        project.tracks.setTrackRecordArmed(project.ids[2], true);
+        CHECK(project.track(2).recordsInput());
+        CHECK_FALSE(project.track(1).recordsInput());
+        CHECK(project.track(1).monitorsInput());
+
+        project.tracks.setTrackRecordArmed(project.ids[2], false);
+        CHECK(project.track(1).recordsInput());
+    }
+    SECTION("deleting the armed track gives it back too") {
+        project.tracks.setTrackRecordArmed(project.ids[2], true);
+        project.tracks.deleteTrack(project.ids[2]);
+        CHECK(project.track(1).recordsInput());
+    }
+    SECTION("the current track armed is simply armed") {
+        project.tracks.setTrackRecordArmed(project.ids[1], true);
+        CHECK(project.track(1).recordsInput());
+        CHECK_FALSE(project.track(1).recordsUnarmed);
     }
 }
 

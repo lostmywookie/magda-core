@@ -270,7 +270,9 @@ const juce::var& trackSchema() {
             "muted":{"type":"boolean"},
             "soloed":{"type":"boolean"},
             "recordArmed":{"type":"boolean"},
+            "recordTarget":{"type":"boolean"},
             "inputMonitor":{"type":"string","enum":["off","in","auto"]},
+            "monitoring":{"type":"boolean"},
             "frozen":{"type":"boolean"},
             "audioInputDevice":{"type":"string"},
             "midiInputDevice":{"type":"string"},
@@ -278,7 +280,8 @@ const juce::var& trackSchema() {
             "midiOutputDevice":{"type":"string"}
         },
         "required":["id","type","name","colourArgb","parentId","childIds","volume","pan",
-                    "muted","soloed","recordArmed","inputMonitor","frozen","audioInputDevice",
+                    "muted","soloed","recordArmed","recordTarget","inputMonitor","monitoring",
+                    "frozen","audioInputDevice",
                     "midiInputDevice","audioOutputDevice","midiOutputDevice"],
         "additionalProperties":false
     })json");
@@ -1988,7 +1991,9 @@ juce::var toJson(const TrackDto& dto) {
     object->setProperty("muted", dto.muted);
     object->setProperty("soloed", dto.soloed);
     object->setProperty("recordArmed", dto.recordArmed);
+    object->setProperty("recordTarget", dto.recordTarget);
     object->setProperty("inputMonitor", dto.inputMonitor);
+    object->setProperty("monitoring", dto.monitoring);
     object->setProperty("frozen", dto.frozen);
     object->setProperty("audioInputDevice", dto.audioInputDevice);
     object->setProperty("midiInputDevice", dto.midiInputDevice);
@@ -2610,7 +2615,9 @@ std::optional<TrackDto> trackFromJson(const juce::var& json, Error& error) {
     dto.muted = static_cast<bool>(json["muted"]);
     dto.soloed = static_cast<bool>(json["soloed"]);
     dto.recordArmed = static_cast<bool>(json["recordArmed"]);
+    dto.recordTarget = static_cast<bool>(json["recordTarget"]);
     dto.inputMonitor = json["inputMonitor"].toString();
+    dto.monitoring = static_cast<bool>(json["monitoring"]);
     dto.frozen = static_cast<bool>(json["frozen"]);
     dto.audioInputDevice = json["audioInputDevice"].toString();
     dto.midiInputDevice = json["midiInputDevice"].toString();

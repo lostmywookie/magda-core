@@ -1302,7 +1302,8 @@ class TrackManager : public daw::audio::DeviceIdAllocator, public daw::audio::De
      * Selecting a track, one of its clips, notes or devices makes it current, and it
      * stays current when the selection moves to something that is no track's (a time
      * range, nothing at all) or to a track that takes no input. An Auto monitor
-     * listens on it (TrackInfo::monitorsInput), so the keyboard follows the work.
+     * listens on it (TrackInfo::monitorsInput), so the keyboard follows the work, and
+     * Record writes to it while no track is armed (TrackInfo::recordsInput).
      */
     void setCurrentTrack(TrackId trackId);
     TrackId getCurrentTrack() const {
@@ -1501,7 +1502,8 @@ class TrackManager : public daw::audio::DeviceIdAllocator, public daw::audio::De
     TrackInfo masterTrack_;  // Dedicated TrackInfo for master channel (id=MASTER_TRACK_ID)
     TrackId selectedTrackId_ = INVALID_TRACK_ID;
     TrackId currentTrackId_ = INVALID_TRACK_ID;
-    /// Write currentTrackId_ onto the tracks, which a restored or copied track may not carry.
+    /// Write currentTrackId_ onto the tracks, which a restored or copied track may not carry,
+    /// and with it whether Record writes to the current track for want of an armed one.
     void markCurrentTrack();
     std::unordered_set<TrackId> selectedTrackIds_;
     TrackId selectedChainTrackId_ = INVALID_TRACK_ID;

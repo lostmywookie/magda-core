@@ -168,7 +168,11 @@ struct TrackDto {
     bool muted = false;
     bool soloed = false;
     bool recordArmed = false;
+    /// Record writes onto the track: it is armed, or the current one while none is armed.
+    bool recordTarget = false;
     juce::String inputMonitor = "off";
+    /// Live input reaches the track's devices now, whichever monitor mode says so.
+    bool monitoring = false;
     bool frozen = false;
     juce::String audioInputDevice;
     juce::String midiInputDevice;

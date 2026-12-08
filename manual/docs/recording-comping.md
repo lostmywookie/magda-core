@@ -6,7 +6,7 @@ When you loop-record over a section, MAGDA keeps every pass as a separate **take
 
 1. Set the loop region over the part you want to record (see [Transport](transport.md)).
 2. Enable **Loop** in the transport bar.
-3. Arm the track and record.
+3. Select the track, or arm it, and record.
 
 Each pass around the loop is captured as its own take. Nothing is lost between passes, so you can keep playing until you have a take you like.
 

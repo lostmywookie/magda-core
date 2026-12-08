@@ -280,6 +280,10 @@ void SelectionManager::selectClip(ClipId clipId) {
     // Sync with TrackManager (clear track selection)
     TrackManager::getInstance().setSelectedTrack(INVALID_TRACK_ID);
 
+    // Also when the clip was the selected one already: another track may have become
+    // the current one since.
+    makeTrackOfClipCurrent(clipId);
+
     if (typeChanged) {
         notifySelectionTypeChanged(SelectionType::Clip);
     }

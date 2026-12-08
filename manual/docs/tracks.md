@@ -30,7 +30,7 @@ Every track provides the following controls. They render identically in the trac
 - **Pan knob** — Position in the stereo field
 - **Mute** (M) — Silence the track. Shortcut: select the track and press ++m++
 - **Solo** (S) — Solo the track. Shortcut: select the track and press ++shift+s++
-- **Record arm** (R) — Arm the track for recording
+- **Record arm** (R) — Arm the track for recording (see [Where Record Writes](#where-record-writes))
 - **Input monitor** — Monitor the live input signal through the track (see [Input Monitoring](#input-monitoring))
 - **Automation** — Toggle automation read/write for the track
 - **Sends** - Level to each aux / return the track feeds
@@ -40,6 +40,12 @@ Every track provides the following controls. They render identically in the trac
 The **Automation** button lights purple when the track holds automation.
 
 Tracks that don't take input show fewer controls. An aux track has no record arm, input monitor, routing or sends; the chord track has only its volume and its chord preview; a separator has none.
+
+### Where Record Writes
+
+Record writes a take onto every armed track. With no track armed it writes onto the **current track** (see [Input Monitoring](#input-monitoring)), so capturing an idea takes no arming: select the track, press Record and play.
+
+Arm a track to keep Record on it whatever is selected, or arm several to record them together. Once any track is armed, only the armed tracks record.
 
 ### Input Monitoring
 

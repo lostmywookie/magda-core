@@ -14,6 +14,7 @@
 #include "magda/daw/audio/midi/RecordingNoteQueue.hpp"
 #include "magda/daw/audio/plugins/compiled/MagdaPolySynthCompiledPlugin.hpp"
 #include "magda/daw/core/ClipManager.hpp"
+#include "magda/daw/core/SelectionManager.hpp"
 #include "magda/daw/core/TrackManager.hpp"
 #include "magda/daw/engine/host/EngineHost.hpp"
 
@@ -181,6 +182,7 @@ class EngineHostMidiRecordingTest final : public juce::UnitTest {
         magda::test::runWithCleanJuceState([this] { immediateRecordFlushesArmAndMonitorAuto(); });
         magda::test::runWithCleanJuceState([this] { immediateRecordFlushesArmWithMonitorIn(); });
         magda::test::runWithCleanJuceState([this] { allInputDoesNotRecordAudition(); });
+        magda::test::runWithCleanJuceState([this] { recordWritesToTheCurrentTrack(); });
         magda::test::runWithCleanJuceState([this] { disarmingClosesTheTakeOnce(); });
         magda::test::runWithCleanJuceState([this] { rollingPunchOutLeavesPlaybackRunning(); });
         magda::test::runWithCleanJuceState([this] { deviceStopClosesTheTake(); });
@@ -761,6 +763,55 @@ class EngineHostMidiRecordingTest final : public juce::UnitTest {
     void immediateRecordFlushesArmWithMonitorIn() {
         beginTest("Record flushes an immediate arm when Monitor In topology is unchanged");
         immediateRecord(magda::InputMonitorMode::In, "Monitor In");
+    }
+
+    void recordWritesToTheCurrentTrack() {
+        beginTest("Record with no track armed writes to the current track, armed tracks take it");
+        PumpDeviceManager devices;
+        expect(open(devices), "fake device opens");
+        if (devices.device == nullptr)
+            return;
+
+        auto& tracks = magda::TrackManager::getInstance();
+        const auto current = tracks.createTrack("Current");
+        const auto other = tracks.createTrack("Other");
+        // Not heard and so not rendered at the callback: the take does not need either.
+        tracks.setTrackInputMonitor(current, magda::InputMonitorMode::Off);
+        tracks.setTrackMidiInput(current, "keyboard");
+        tracks.setTrackMidiInput(other, "keyboard");
+        magda::daw::engine_host::EngineHost host;
+        host.registerVirtualMidiSource("keyboard");
+        host.start(devices);
+        settle();
+
+        const auto playNote = [&](int note) {
+            host.pushMidi("keyboard", juce::MidiMessage::noteOn(1, note, (juce::uint8)100));
+            devices.device->pump();
+            host.pushMidi("keyboard", juce::MidiMessage::noteOff(1, note));
+            devices.device->pump();
+        };
+
+        expect(!host.startMidiRecording(0.0), "nothing is armed and no track is current");
+
+        magda::SelectionManager::getInstance().selectTrack(current);
+        expect(host.startMidiRecording(0.0), "Record starts before the pending publish runs");
+        playNote(64);
+        host.stopMidiRecording();
+        expectEquals(static_cast<int>(clipsOn(current).size()), 1, "the current track took it");
+        expectEquals(static_cast<int>(clipsOn(other).size()), 0);
+        expect(!tracks.getTrack(current)->recordArmed, "and was never armed");
+
+        tracks.setTrackRecordArmed(other, true);
+        expect(host.startMidiRecording(0.0));
+        playNote(65);
+        host.stopMidiRecording();
+        expectEquals(static_cast<int>(clipsOn(current).size()), 1,
+                     "an armed track takes Record from the current one");
+        expectEquals(static_cast<int>(clipsOn(other).size()), 1);
+
+        host.stop();
+        devices.closeAudioDevice();
+        magda::SelectionManager::getInstance().clearSelection();
     }
 
     void allInputDoesNotRecordAudition() {

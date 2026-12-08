@@ -2575,7 +2575,7 @@ void MainView::SelectionOverlayComponent::drawRecordingRegion(juce::Graphics& g)
 
     for (int trackIndex = 0; trackIndex < static_cast<int>(rows.size()); ++trackIndex) {
         const auto* track = TrackManager::getInstance().getTrack(rows[trackIndex]);
-        if (track == nullptr || !track->recordArmed) {
+        if (track == nullptr || !track->recordsInput()) {
             continue;
         }
 

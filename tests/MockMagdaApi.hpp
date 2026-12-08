@@ -249,6 +249,7 @@ class MockSelectionApi : public SelectionApi {
     std::vector<size_t> noteSelectionIndices;
 
     // Captured writes
+    TrackId currentTrack = INVALID_TRACK_ID;
     std::vector<TrackId> trackSelections;
     std::vector<std::unordered_set<TrackId>> tracksSelections;
     std::vector<ClipId> clipSelections;
@@ -285,6 +286,9 @@ class MockSelectionApi : public SelectionApi {
     }
     void selectTrack(TrackId id) override {
         trackSelections.push_back(id);
+    }
+    void setCurrentTrack(TrackId id) override {
+        currentTrack = id;
     }
     void selectTracks(const std::unordered_set<TrackId>& ids) override {
         tracksSelections.push_back(ids);

@@ -4,6 +4,7 @@
 #include "selection_api_live.hpp"
 
 #include "../core/SelectionManager.hpp"
+#include "../core/TrackManager.hpp"
 
 namespace magda {
 
@@ -55,6 +56,10 @@ const std::vector<size_t>& SelectionApiLive::getNoteSelectionIndices() const {
 
 void SelectionApiLive::selectTrack(TrackId trackId) {
     SelectionManager::getInstance().selectTrack(trackId);
+}
+
+void SelectionApiLive::setCurrentTrack(TrackId trackId) {
+    TrackManager::getInstance().setCurrentTrack(trackId);
 }
 
 void SelectionApiLive::selectTracks(const std::unordered_set<TrackId>& trackIds) {

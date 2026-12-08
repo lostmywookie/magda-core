@@ -1673,6 +1673,9 @@
             "recordArmed": {
               "type": "boolean"
             },
+            "recordTarget": {
+              "type": "boolean"
+            },
             "inputMonitor": {
               "type": "string",
               "enum": [
@@ -1680,6 +1683,9 @@
                 "in",
                 "auto"
               ]
+            },
+            "monitoring": {
+              "type": "boolean"
             },
             "frozen": {
               "type": "boolean"
@@ -1709,7 +1715,9 @@
             "muted",
             "soloed",
             "recordArmed",
+            "recordTarget",
             "inputMonitor",
+            "monitoring",
             "frozen",
             "audioInputDevice",
             "midiInputDevice",
@@ -3889,6 +3897,9 @@
                     "recordArmed": {
                       "type": "boolean"
                     },
+                    "recordTarget": {
+                      "type": "boolean"
+                    },
                     "inputMonitor": {
                       "type": "string",
                       "enum": [
@@ -3896,6 +3907,9 @@
                         "in",
                         "auto"
                       ]
+                    },
+                    "monitoring": {
+                      "type": "boolean"
                     },
                     "frozen": {
                       "type": "boolean"
@@ -3925,7 +3939,9 @@
                     "muted",
                     "soloed",
                     "recordArmed",
+                    "recordTarget",
                     "inputMonitor",
+                    "monitoring",
                     "frozen",
                     "audioInputDevice",
                     "midiInputDevice",
@@ -4096,6 +4112,9 @@
                     "recordArmed": {
                       "type": "boolean"
                     },
+                    "recordTarget": {
+                      "type": "boolean"
+                    },
                     "inputMonitor": {
                       "type": "string",
                       "enum": [
@@ -4103,6 +4122,9 @@
                         "in",
                         "auto"
                       ]
+                    },
+                    "monitoring": {
+                      "type": "boolean"
                     },
                     "frozen": {
                       "type": "boolean"
@@ -4132,7 +4154,9 @@
                     "muted",
                     "soloed",
                     "recordArmed",
+                    "recordTarget",
                     "inputMonitor",
+                    "monitoring",
                     "frozen",
                     "audioInputDevice",
                     "midiInputDevice",
@@ -4383,6 +4407,9 @@
                     "recordArmed": {
                       "type": "boolean"
                     },
+                    "recordTarget": {
+                      "type": "boolean"
+                    },
                     "inputMonitor": {
                       "type": "string",
                       "enum": [
@@ -4390,6 +4417,9 @@
                         "in",
                         "auto"
                       ]
+                    },
+                    "monitoring": {
+                      "type": "boolean"
                     },
                     "frozen": {
                       "type": "boolean"
@@ -4419,7 +4449,9 @@
                     "muted",
                     "soloed",
                     "recordArmed",
+                    "recordTarget",
                     "inputMonitor",
+                    "monitoring",
                     "frozen",
                     "audioInputDevice",
                     "midiInputDevice",
@@ -4961,6 +4993,9 @@
                         "recordArmed": {
                           "type": "boolean"
                         },
+                        "recordTarget": {
+                          "type": "boolean"
+                        },
                         "inputMonitor": {
                           "type": "string",
                           "enum": [
@@ -4968,6 +5003,9 @@
                             "in",
                             "auto"
                           ]
+                        },
+                        "monitoring": {
+                          "type": "boolean"
                         },
                         "frozen": {
                           "type": "boolean"
@@ -4997,7 +5035,9 @@
                         "muted",
                         "soloed",
                         "recordArmed",
+                        "recordTarget",
                         "inputMonitor",
+                        "monitoring",
                         "frozen",
                         "audioInputDevice",
                         "midiInputDevice",
@@ -5769,6 +5809,9 @@
               "recordArmed": {
                 "type": "boolean"
               },
+              "recordTarget": {
+                "type": "boolean"
+              },
               "inputMonitor": {
                 "type": "string",
                 "enum": [
@@ -5776,6 +5819,9 @@
                   "in",
                   "auto"
                 ]
+              },
+              "monitoring": {
+                "type": "boolean"
               },
               "frozen": {
                 "type": "boolean"
@@ -5805,7 +5851,9 @@
               "muted",
               "soloed",
               "recordArmed",
+              "recordTarget",
               "inputMonitor",
+              "monitoring",
               "frozen",
               "audioInputDevice",
               "midiInputDevice",
@@ -5942,6 +5990,9 @@
             "recordArmed": {
               "type": "boolean"
             },
+            "recordTarget": {
+              "type": "boolean"
+            },
             "inputMonitor": {
               "type": "string",
               "enum": [
@@ -5949,6 +6000,9 @@
                 "in",
                 "auto"
               ]
+            },
+            "monitoring": {
+              "type": "boolean"
             },
             "frozen": {
               "type": "boolean"
@@ -5978,7 +6032,9 @@
             "muted",
             "soloed",
             "recordArmed",
+            "recordTarget",
             "inputMonitor",
+            "monitoring",
             "frozen",
             "audioInputDevice",
             "midiInputDevice",
@@ -10887,6 +10943,9 @@
             "recordArmed": {
               "type": "boolean"
             },
+            "recordTarget": {
+              "type": "boolean"
+            },
             "inputMonitor": {
               "type": "string",
               "enum": [
@@ -10894,6 +10953,9 @@
                 "in",
                 "auto"
               ]
+            },
+            "monitoring": {
+              "type": "boolean"
             },
             "frozen": {
               "type": "boolean"
@@ -10923,7 +10985,9 @@
             "muted",
             "soloed",
             "recordArmed",
+            "recordTarget",
             "inputMonitor",
+            "monitoring",
             "frozen",
             "audioInputDevice",
             "midiInputDevice",
@@ -69240,6 +69304,9 @@
             "recordArmed": {
               "type": "boolean"
             },
+            "recordTarget": {
+              "type": "boolean"
+            },
             "inputMonitor": {
               "type": "string",
               "enum": [
@@ -69247,6 +69314,9 @@
                 "in",
                 "auto"
               ]
+            },
+            "monitoring": {
+              "type": "boolean"
             },
             "frozen": {
               "type": "boolean"
@@ -69276,7 +69346,9 @@
             "muted",
             "soloed",
             "recordArmed",
+            "recordTarget",
             "inputMonitor",
+            "monitoring",
             "frozen",
             "audioInputDevice",
             "midiInputDevice",

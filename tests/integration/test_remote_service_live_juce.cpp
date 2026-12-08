@@ -999,6 +999,70 @@ class RemoteServiceLiveTest final : public juce::UnitTest {
             }
         }
 
+        beginTest("A track says whether it hears its input and whether Record writes to it");
+        {
+            Fixture fixture;
+            const auto make = [&](const char* name) {
+                const auto created =
+                    fixture.run("tracks.create", object({{"name", name}, {"type", "audio"}}));
+                expect(created.ok);
+                return static_cast<int>(created.result["id"]);
+            };
+            const auto first = make("First");
+            const auto second = make("Second");
+            const auto says = [&](int trackId, const char* what) {
+                const auto track = fixture.run("tracks.get", object({{"trackId", trackId}}));
+                expect(track.ok);
+                return static_cast<bool>(track.result[what]);
+            };
+
+            SelectionManager::getInstance().selectTrack(static_cast<TrackId>(first));
+            expect(says(first, "monitoring"), "an Auto monitor listens on the current track");
+            expect(says(first, "recordTarget"), "Record writes to it while none is armed");
+            expect(!says(first, "recordArmed"));
+            expect(!says(second, "monitoring"));
+            expect(!says(second, "recordTarget"));
+
+            expect(fixture
+                       .run("tracks.update", object({{"trackId", second}, {"recordArmed", true}}))
+                       .ok);
+            expect(says(second, "recordTarget"));
+            expect(says(second, "monitoring"));
+            expect(!says(first, "recordTarget"), "an armed track takes Record");
+            expect(says(first, "monitoring"), "the current track is still heard");
+
+            expect(fixture
+                       .run("tracks.update", object({{"trackId", first}, {"inputMonitor", "off"}}))
+                       .ok);
+            expect(!says(first, "monitoring"));
+
+            // A track named beside the clips of another is the one being worked on.
+            const auto clip = ClipManager::getInstance().createMidiClip(
+                static_cast<TrackId>(second), 0.0, 2.0, ClipView::Arrangement);
+            expect(fixture
+                       .run("tracks.update", object({{"trackId", second}, {"recordArmed", false}}))
+                       .ok);
+            const auto select = [&](const juce::var& trackId) {
+                const juce::var clipId(static_cast<int>(clip));
+                return fixture
+                    .run("selection.set",
+                         object({{"trackId", trackId},
+                                 {"clipId", clipId},
+                                 {"clipIds", juce::var(juce::Array<juce::var>{clipId})},
+                                 {"automationLaneId", juce::var()},
+                                 {"automationClipId", juce::var()},
+                                 {"noteClipId", juce::var()},
+                                 {"noteIndices", juce::var(juce::Array<juce::var>{})}}))
+                    .ok;
+            };
+            expect(select(first));
+            expect(says(first, "recordTarget"), "the named track, not the clip's");
+            expect(!says(second, "recordTarget"));
+            expect(select(juce::var()));
+            expect(says(second, "recordTarget"), "clips alone make their track current");
+            SelectionManager::getInstance().clearSelection();
+        }
+
         beginTest("Input state is rejected atomically for input-less tracks");
         {
             Fixture fixture;

@@ -60,6 +60,9 @@ class SelectionApi {
     // ---- Writes ---------------------------------------------------------
 
     virtual void selectTrack(TrackId trackId) = 0;
+    /// Make a track the current one (TrackManager::setCurrentTrack) and select nothing:
+    /// for a caller whose selection holds the clips of one track and names another.
+    virtual void setCurrentTrack(TrackId trackId) = 0;
     virtual void selectTracks(const std::unordered_set<TrackId>& trackIds) = 0;
     virtual void selectClip(ClipId clipId) = 0;
     virtual void selectClips(const std::unordered_set<ClipId>& clipIds) = 0;

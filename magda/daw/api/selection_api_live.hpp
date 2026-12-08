@@ -23,6 +23,7 @@ class SelectionApiLive : public SelectionApi {
     const std::vector<size_t>& getNoteSelectionIndices() const override;
 
     void selectTrack(TrackId trackId) override;
+    void setCurrentTrack(TrackId trackId) override;
     void selectTracks(const std::unordered_set<TrackId>& trackIds) override;
     void selectClip(ClipId clipId) override;
     void selectClips(const std::unordered_set<ClipId>& clipIds) override;

@@ -381,7 +381,9 @@ TrackDto makeTrackDto(const TrackInfo& track) {
     dto.muted = track.muted;
     dto.soloed = track.soloed;
     dto.recordArmed = track.recordArmed;
+    dto.recordTarget = track.takesExternalInput() && track.recordsInput();
     dto.inputMonitor = inputMonitorModeName(track.inputMonitor);
+    dto.monitoring = track.takesExternalInput() && track.monitorsInput();
     dto.frozen = track.frozen;
     dto.audioInputDevice =
         routingEndpointId(RoutingMedia::Audio, RoutingDirection::Input, track.audioInputDevice);

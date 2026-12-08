@@ -575,7 +575,7 @@ void MidiBridge::handleIncomingMidiMessage(juce::MidiInput* source,
                 auto* trackInfo = TrackManager::getInstance().getTrack(trackId);
                 auto* queue = recordingQueue_.load(std::memory_order_acquire);
                 auto* position = transportPosition_.load(std::memory_order_acquire);
-                if (queue && position && trackInfo && trackInfo->recordArmed) {
+                if (queue && position && trackInfo && trackInfo->recordsInput()) {
                     RecordingNoteEvent evt;
                     evt.trackId = trackId;
                     evt.noteNumber = message.getNoteNumber();
@@ -642,13 +642,13 @@ void MidiBridge::broadcastSynthesizedNote(const juce::String& sourceDeviceId, in
         // piano roll keyboard highlight) reacts to QWERTY-synthesized notes too.
         notifyNoteEventIfMonitored(trackId, noteNumber, velocity, isNoteOn);
 
-        // Preview queue push is armed-only.
+        // Preview queue push is only for a track Record writes to.
         auto* queue = recordingQueue_.load(std::memory_order_acquire);
         auto* position = transportPosition_.load(std::memory_order_acquire);
         if (queue == nullptr || position == nullptr)
             continue;
         auto* trackInfo = TrackManager::getInstance().getTrack(trackId);
-        if (!trackInfo || !trackInfo->recordArmed)
+        if (!trackInfo || !trackInfo->recordsInput())
             continue;
 
         RecordingNoteEvent evt;

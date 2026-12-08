@@ -1205,9 +1205,9 @@ TEST_CASE("Remote API DTOs round-trip through JSON", "[remote-api][contract][dto
                              true};
     requireRoundTrip(project, projectFromJson);
 
-    const TrackDto track{3,         "audio",  "Bass", 0xff102030, std::nullopt, {4, 5}, 0.8,
-                         -0.25,     false,    true,   true,       "in",         false,  "all",
-                         "track:2", "master", ""};
+    const TrackDto track{3,     "audio", "Bass", 0xff102030, std::nullopt, {4, 5},    0.8,
+                         -0.25, false,   true,   true,       true,         "in",      true,
+                         false, "all",   "track:2", "master", ""};
     requireRoundTrip(track, trackFromJson);
 
     const ClipDto clip{9,         3,          "midi",    "session",

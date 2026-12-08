@@ -588,7 +588,7 @@ struct EngineHost::Impl final : private juce::AudioIODeviceCallback,
             return;
 
         for (const auto& track : TrackManager::getInstance().getTracks())
-            publishMeter(track.id, track.recordArmed || track.monitorsInput());
+            publishMeter(track.id, track.recordsInput() || track.monitorsInput());
 
         publishMeter(MASTER_TRACK_ID, false);
     }
@@ -1261,7 +1261,7 @@ struct EngineHost::Impl final : private juce::AudioIODeviceCallback,
 
     std::optional<std::vector<engine::LiveMidiSourceId>> recordingSources(
         const TrackInfo& track, const std::vector<engine::LiveMidiSourceId>& devices) {
-        if (!track.recordArmed || !track.takesExternalInput() || frozen(track.id) ||
+        if (!track.recordsInput() || !track.takesExternalInput() || frozen(track.id) ||
             track.midiInputDevice.isEmpty() || track.midiInputDevice.startsWith("track:"))
             return std::nullopt;
 
@@ -1280,7 +1280,7 @@ struct EngineHost::Impl final : private juce::AudioIODeviceCallback,
     }
 
     std::optional<std::vector<int>> recordingChannels(const TrackInfo& track) const {
-        if (!track.recordArmed || !track.takesExternalInput() || frozen(track.id) ||
+        if (!track.recordsInput() || !track.takesExternalInput() || frozen(track.id) ||
             track.audioInputDevice.isEmpty() || track.audioInputDevice.startsWith("track:"))
             return std::nullopt;
 

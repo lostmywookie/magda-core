@@ -3487,18 +3487,21 @@ void TrackManager::setCurrentTrack(TrackId trackId) {
     currentTrackId_ = trackId;
     markCurrentTrack();
 
-    // Only an unarmed Auto monitor hears the difference.
+    // An unarmed Auto monitor hears the difference, and so does Record while no track is armed.
+    const auto unarmed = std::ranges::none_of(tracks_, &TrackInfo::recordArmed);
     for (const auto id : {previous, trackId})
         if (const auto* moved = getTrack(id);
             moved != nullptr && id != MASTER_TRACK_ID &&
-            moved->inputMonitor == InputMonitorMode::Auto && !moved->recordArmed)
+            (unarmed || (moved->inputMonitor == InputMonitorMode::Auto && !moved->recordArmed)))
             notifyTrackPropertyChanged(id);
 }
 
 void TrackManager::markCurrentTrack() {
+    const auto unarmed = std::ranges::none_of(tracks_, &TrackInfo::recordArmed);
     bool found = false;
     for (auto& track : tracks_) {
         track.current = track.id == currentTrackId_;
+        track.recordsUnarmed = track.current && unarmed;
         found = found || track.current;
     }
     if (!found)
