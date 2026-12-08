@@ -32,6 +32,7 @@
 #include "magda/daw/core/AutomationManager.hpp"
 #include "magda/daw/core/ClipManager.hpp"
 #include "magda/daw/core/DeviceState.hpp"
+#include "magda/daw/core/SelectionManager.hpp"
 #include "magda/daw/core/TrackManager.hpp"
 #include "magda/daw/core/UndoManager.hpp"
 #include "magda/daw/core/controllers/BindingRegistry.hpp"
@@ -1067,6 +1068,33 @@ class EngineHostPublishTest final : public juce::UnitTest {
 
         expect(idleTap->read().loudest() > 0.0f,
                "Switched to monitor In after the publish, the track hears the device");
+
+        // The selection makes the Auto track the current one, and Auto listens there
+        // as it does on an armed track: the keyboard plays what is being worked on.
+        autoTap->read();
+        magda::SelectionManager::getInstance().selectTrack(automatic);
+        session.liveInputs().publishRouting(routing.resolve(trackManager.getTracks()));
+
+        session.process(context.maxBlockSize, output, {{}, streams});
+        for (auto block = 0; block < 43; ++block)
+            session.process(context.maxBlockSize, output);
+
+        expect(autoTap->read().loudest() > 0.0f,
+               "Selected, the unarmed Auto track hears the device");
+
+        // And stops when the selection moves to another track.
+        magda::SelectionManager::getInstance().selectTrack(routed);
+        session.liveInputs().publishRouting(routing.resolve(trackManager.getTracks()));
+        for (auto block = 0; block < 400; ++block)
+            session.process(context.maxBlockSize, output);
+        autoTap->read();
+        session.process(context.maxBlockSize, output, {{}, streams});
+        for (auto block = 0; block < 43; ++block)
+            session.process(context.maxBlockSize, output);
+
+        expect(autoTap->read().loudest() == 0.0f,
+               "With another track selected it does not");
+        magda::SelectionManager::getInstance().clearSelection();
     }
 
     void testRouteRemovalPanicsTheInput() {

@@ -21,6 +21,16 @@ SelectionManager& SelectionManager::getInstance() {
 
 SelectionManager::SelectionManager() = default;
 
+namespace {
+
+/// The track a clip sits on becomes the current one (TrackManager::setCurrentTrack).
+void makeTrackOfClipCurrent(ClipId clipId) {
+    if (const auto* clip = ClipManager::getInstance().getClip(clipId))
+        TrackManager::getInstance().setCurrentTrack(clip->trackId);
+}
+
+}  // namespace
+
 // ============================================================================
 // Primary-track alignment helper (shared by selectDevice / selectChainNode)
 // ============================================================================
@@ -932,6 +942,7 @@ void SelectionManager::notifyMultiTrackSelectionChanged(
 }
 
 void SelectionManager::notifyClipSelectionChanged(ClipId clipId) {
+    makeTrackOfClipCurrent(clipId);
     NotifyGuard guard(*this);
     for (auto* listener : listeners_) {
         if (listener != nullptr)
@@ -959,6 +970,7 @@ void SelectionManager::setClipInEditor(ClipId clipId) {
     if (clipInEditor_ == clipId)
         return;
     clipInEditor_ = clipId;
+    makeTrackOfClipCurrent(clipId);
     NotifyGuard guard(*this);
     for (auto* listener : listeners_)
         if (listener != nullptr)
@@ -966,6 +978,7 @@ void SelectionManager::setClipInEditor(ClipId clipId) {
 }
 
 void SelectionManager::notifyNoteSelectionChanged(const NoteSelection& selection) {
+    makeTrackOfClipCurrent(selection.clipId);
     NotifyGuard guard(*this);
     for (auto* listener : listeners_) {
         if (listener != nullptr)
@@ -974,6 +987,7 @@ void SelectionManager::notifyNoteSelectionChanged(const NoteSelection& selection
 }
 
 void SelectionManager::notifyDeviceSelectionChanged(const DeviceSelection& selection) {
+    TrackManager::getInstance().setCurrentTrack(selection.trackId);
     NotifyGuard guard(*this);
     for (auto* listener : listeners_) {
         if (listener != nullptr)
@@ -1131,6 +1145,7 @@ void SelectionManager::clearChainNodeSelection() {
 }
 
 void SelectionManager::notifyChainNodeSelectionChanged(const ChainNodePath& path) {
+    TrackManager::getInstance().setCurrentTrack(path.trackId);
     NotifyGuard guard(*this);
     for (auto* listener : listeners_) {
         if (listener != nullptr) {

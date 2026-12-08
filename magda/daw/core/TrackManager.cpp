@@ -365,8 +365,10 @@ TrackId TrackManager::createTrack(const juce::String& name, TrackType type) {
     // midiOutputDevice left empty - requires specific device selection
 
     // Seed the default "listen to all inputs" and let the single type-invariant
-    // boundary clear it (plus monitor/record-arm) for input-less tracks.
+    // boundary clear it (plus monitor/record-arm) for input-less tracks. Auto
+    // monitoring, so the track is heard from the keyboard while it is the current one.
     track.midiInputDevice = "all";
+    track.inputMonitor = InputMonitorMode::Auto;
     track.normalizeForType();
 
     TrackId trackId = track.id;
@@ -3466,10 +3468,41 @@ std::vector<TrackId> TrackManager::withChordTrackFirst(std::vector<TrackId> trac
 // ============================================================================
 
 void TrackManager::setSelectedTrack(TrackId trackId) {
+    setCurrentTrack(trackId);
     if (selectedTrackId_ != trackId) {
         selectedTrackId_ = trackId;
         notifyTrackSelectionChanged(trackId);
     }
+}
+
+void TrackManager::setCurrentTrack(TrackId trackId) {
+    if (trackId == currentTrackId_)
+        return;
+    // Nothing, the master and a track with no input leave the current track where it was.
+    const auto* track = getTrack(trackId);
+    if (trackId == MASTER_TRACK_ID || track == nullptr || !track->takesExternalInput())
+        return;
+
+    const auto previous = currentTrackId_;
+    currentTrackId_ = trackId;
+    markCurrentTrack();
+
+    // Only an unarmed Auto monitor hears the difference.
+    for (const auto id : {previous, trackId})
+        if (const auto* moved = getTrack(id);
+            moved != nullptr && id != MASTER_TRACK_ID &&
+            moved->inputMonitor == InputMonitorMode::Auto && !moved->recordArmed)
+            notifyTrackPropertyChanged(id);
+}
+
+void TrackManager::markCurrentTrack() {
+    bool found = false;
+    for (auto& track : tracks_) {
+        track.current = track.id == currentTrackId_;
+        found = found || track.current;
+    }
+    if (!found)
+        currentTrackId_ = INVALID_TRACK_ID;
 }
 
 void TrackManager::setSelectedTracks(const std::unordered_set<TrackId>& trackIds) {
@@ -3562,6 +3595,7 @@ void TrackManager::createDefaultTracks(int count) {
 
 void TrackManager::clearAllTracks() {
     tracks_.clear();
+    currentTrackId_ = INVALID_TRACK_ID;
     padChannelStash_.clear();
     masterTrack_.chain.fxChainElements.clear();
     masterTrack_.chain.postFxChainElements.clear();
@@ -3695,6 +3729,7 @@ void TrackManager::notifyTracksChanged() {
         return;
     }
     reconcilePadChannels();
+    markCurrentTrack();
     ScopedNotifyGuard guard(*this);
     for (size_t i = 0; i < listeners_.size(); ++i) {
         if (listeners_[i])
@@ -3727,6 +3762,7 @@ TrackManager::ScopedListenerMuteForTests::~ScopedListenerMuteForTests() {
 }
 
 void TrackManager::notifyTrackPropertyChanged(int trackId) {
+    markCurrentTrack();
     ScopedNotifyGuard guard(*this);
     for (size_t i = 0; i < listeners_.size(); ++i) {
         if (listeners_[i])

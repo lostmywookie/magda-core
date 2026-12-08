@@ -49,11 +49,13 @@ The input monitor button has three modes:
 |------|--------|----------|
 | **Off** | Grey | The live input is not monitored |
 | **In** | Green | The live input is always monitored, whether or not the track is record armed |
-| **Auto** | Blue | The live input is monitored only while the track is record armed |
+| **Auto** | Blue | The live input is monitored while the track is the current one or record armed |
 
 Click the button to cycle Off → In → Auto, or right-click it to pick a mode from a menu.
 
-To play an instrument without arming its track, for example to practise before recording, set its monitor to **In**.
+A new track starts on **Auto**, so a MIDI keyboard plays the track you are working on with nothing to switch on. The **current track** is the last track the selection touched: the track itself, one of its clips, the clip open in an editor, its notes or one of its devices. It stays the current one when nothing is selected and when the master or a track without an input is selected. Only one track is current, so only one unarmed Auto track sounds.
+
+To keep an instrument playing whichever track is current, set its monitor to **In**.
 
 With **Auto-monitor selected track** enabled (**Settings > General**, under Behavior), selecting a track sets its monitor to Auto and turns the previously selected track's monitor Off. This overrides a mode you set by hand. The option is off by default.
 

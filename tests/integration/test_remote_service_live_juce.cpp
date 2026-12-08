@@ -994,7 +994,8 @@ class RemoteServiceLiveTest final : public juce::UnitTest {
             if (restored != nullptr) {
                 expect(restored->colour.getARGB() == originalColour);
                 expect(!restored->recordArmed);
-                expect(restored->inputMonitor == InputMonitorMode::Off);
+                // What a new track starts with.
+                expect(restored->inputMonitor == InputMonitorMode::Auto);
             }
         }
 

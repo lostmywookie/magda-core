@@ -1296,6 +1296,19 @@ class TrackManager : public daw::audio::DeviceIdAllocator, public daw::audio::De
         return selectedTrackIds_;
     }
 
+    /**
+     * @brief The current track: the last one the selection touched that takes input.
+     *
+     * Selecting a track, one of its clips, notes or devices makes it current, and it
+     * stays current when the selection moves to something that is no track's (a time
+     * range, nothing at all) or to a track that takes no input. An Auto monitor
+     * listens on it (TrackInfo::monitorsInput), so the keyboard follows the work.
+     */
+    void setCurrentTrack(TrackId trackId);
+    TrackId getCurrentTrack() const {
+        return currentTrackId_;
+    }
+
     // Chain selection (for plugin browser context menu)
     void setSelectedChain(TrackId trackId, RackId rackId, ChainId chainId);
     void clearSelectedChain();
@@ -1487,6 +1500,9 @@ class TrackManager : public daw::audio::DeviceIdAllocator, public daw::audio::De
     MasterChannelState masterChannel_;
     TrackInfo masterTrack_;  // Dedicated TrackInfo for master channel (id=MASTER_TRACK_ID)
     TrackId selectedTrackId_ = INVALID_TRACK_ID;
+    TrackId currentTrackId_ = INVALID_TRACK_ID;
+    /// Write currentTrackId_ onto the tracks, which a restored or copied track may not carry.
+    void markCurrentTrack();
     std::unordered_set<TrackId> selectedTrackIds_;
     TrackId selectedChainTrackId_ = INVALID_TRACK_ID;
     RackId selectedChainRackId_ = INVALID_RACK_ID;

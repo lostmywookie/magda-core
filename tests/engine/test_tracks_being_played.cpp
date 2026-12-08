@@ -65,8 +65,11 @@ TEST_CASE("An armed or monitoring track is being played", "[engine][1898]") {
     CHECK(project.played() == std::set<TrackId>{project.ids[0], project.ids[1]});
 }
 
-TEST_CASE("A selected track, clip or notes alone are not being played", "[engine][1898]") {
+TEST_CASE("A selected track, clip or notes alone are not being played with the monitor off",
+          "[engine][1898]") {
     Project project;
+    for (int i = 0; i < 4; ++i)
+        project.track(i).inputMonitor = InputMonitorMode::Off;
     const auto clip = project.clips.createMidiClip(project.ids[2], 0.0, 2.0, ClipView::Arrangement);
 
     SECTION("a track") {
@@ -79,6 +82,84 @@ TEST_CASE("A selected track, clip or notes alone are not being played", "[engine
         project.selection.selectNotes(clip, {0});
     }
     CHECK(project.played().empty());
+}
+
+// The keyboard follows the work: a new track monitors on Auto, and Auto listens
+// on the current track as it does on an armed one.
+
+TEST_CASE("A new track monitors on Auto, and one with no input does not monitor", "[engine]") {
+    Project project;
+    CHECK(project.track(0).inputMonitor == InputMonitorMode::Auto);
+    CHECK_FALSE(project.track(0).monitorsInput());
+
+    const auto aux = project.tracks.createTrack("Bus", TrackType::Aux);
+    CHECK(project.tracks.getTrack(aux)->inputMonitor == InputMonitorMode::Off);
+}
+
+TEST_CASE("The current track with an Auto monitor is being played", "[engine]") {
+    Project project;
+    const auto clip = project.clips.createMidiClip(project.ids[2], 0.0, 2.0, ClipView::Arrangement);
+
+    SECTION("a selected track") {
+        project.selection.selectTrack(project.ids[1]);
+        CHECK(project.played() == std::set<TrackId>{project.ids[1]});
+        CHECK(project.track(1).monitorsInput());
+    }
+    SECTION("the track of a selected clip") {
+        project.selection.selectClip(clip);
+        CHECK(project.played() == std::set<TrackId>{project.ids[2]});
+    }
+    SECTION("only one at a time") {
+        project.selection.selectTrack(project.ids[1]);
+        project.selection.selectTrack(project.ids[3]);
+        CHECK(project.played() == std::set<TrackId>{project.ids[3]});
+        CHECK_FALSE(project.track(1).current);
+    }
+    SECTION("not with its monitor off") {
+        project.track(1).inputMonitor = InputMonitorMode::Off;
+        project.selection.selectTrack(project.ids[1]);
+        CHECK(project.played().empty());
+    }
+}
+
+TEST_CASE("The current track is the last one with an input that the selection touched",
+          "[engine]") {
+    Project project;
+    CHECK(project.tracks.getCurrentTrack() == INVALID_TRACK_ID);
+
+    project.selection.selectTrack(project.ids[1]);
+    CHECK(project.tracks.getCurrentTrack() == project.ids[1]);
+
+    SECTION("it stays when nothing is selected") {
+        project.selection.clearSelection();
+        CHECK(project.tracks.getCurrentTrack() == project.ids[1]);
+        CHECK(project.track(1).current);
+    }
+    SECTION("it stays when the master or a bus is selected") {
+        const auto aux = project.tracks.createTrack("Bus", TrackType::Aux);
+        project.selection.selectTrack(aux);
+        CHECK(project.tracks.getCurrentTrack() == project.ids[1]);
+        project.selection.selectTrack(MASTER_TRACK_ID);
+        CHECK(project.tracks.getCurrentTrack() == project.ids[1]);
+    }
+    SECTION("a clip, its editor and a device move it") {
+        const auto clip =
+            project.clips.createMidiClip(project.ids[2], 0.0, 2.0, ClipView::Arrangement);
+        project.selection.selectClip(clip);
+        CHECK(project.tracks.getCurrentTrack() == project.ids[2]);
+        project.selection.selectDevice(project.ids[0], 7);
+        CHECK(project.tracks.getCurrentTrack() == project.ids[0]);
+        project.selection.setClipInEditor(clip);
+        CHECK(project.tracks.getCurrentTrack() == project.ids[2]);
+    }
+    SECTION("a track that is deleted is no longer it") {
+        project.tracks.deleteTrack(project.ids[1]);
+        CHECK(project.tracks.getCurrentTrack() == INVALID_TRACK_ID);
+    }
+    SECTION("a new project has none") {
+        project.tracks.clearAllTracks();
+        CHECK(project.tracks.getCurrentTrack() == INVALID_TRACK_ID);
+    }
 }
 
 TEST_CASE("The clip open in an editor and the selected device are being played", "[engine][1898]") {

@@ -13,6 +13,7 @@
 
 #include "JuceTestStateGuard.hpp"
 #include "magda/daw/core/ClipManager.hpp"
+#include "magda/daw/core/SelectionManager.hpp"
 #include "magda/daw/core/TrackManager.hpp"
 #include "magda/daw/engine/host/EngineHost.hpp"
 
@@ -330,7 +331,7 @@ class EngineHostAudioInputTest final : public juce::UnitTest {
     }
 
     void unmonitoredInputStaysSilent() {
-        beginTest("Off is silent even armed; Auto is audible only while armed");
+        beginTest("Off is silent even armed; Auto is audible while armed or the current track");
 
         InputPumpManager devices;
         expect(devices.initialise(kInputs, 2, nullptr, true).isEmpty());
@@ -384,6 +385,20 @@ class EngineHostAudioInputTest final : public juce::UnitTest {
         expectEquals(steady(*devices.device).left, 0.0f);
         meterAfter(meters, track, *devices.device);
         expectEquals(meterAfter(meters, track, *devices.device), 0.0f);
+
+        // The selection makes it the current track, and Auto listens there unarmed:
+        // the host hears of it as a track property, as it does of the monitor switch.
+        magda::SelectionManager::getInstance().selectTrack(track);
+        settle(host);
+        expect(steady(*devices.device).left > 0.001f,
+               "unarmed Auto is audible on the current track");
+
+        const auto other = tracks.createTrack("Other");
+        magda::SelectionManager::getInstance().selectTrack(other);
+        settle(host);
+        expectEquals(steady(*devices.device).left, 0.0f,
+                     "and silent once another track is the current one");
+        magda::SelectionManager::getInstance().clearSelection();
 
         tracks.setTrackInputMonitor(track, magda::InputMonitorMode::In);
         settle(host);

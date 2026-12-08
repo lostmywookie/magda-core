@@ -92,6 +92,9 @@ struct TrackInfo {
     bool soloed = false;
     bool recordArmed = false;
     InputMonitorMode inputMonitor = InputMonitorMode::Off;
+    /// The current track: the one the selection last touched, where an Auto monitor listens.
+    /// Kept by TrackManager from its own current track and never saved.
+    bool current = false;
     bool frozen = false;  // Track is frozen (rendered to audio, plugins disabled)
     /// Off renders nothing: no devices, no clips, no output or sends. A track also counts as off
     /// while it holds a device this build does not register, without this being written (#3101).
@@ -185,6 +188,7 @@ struct TrackInfo {
             soloed = other.soloed;
             recordArmed = other.recordArmed;
             inputMonitor = other.inputMonitor;
+            current = other.current;
             frozen = other.frozen;
             enabled = other.enabled;
             playbackMode = other.playbackMode;
@@ -322,11 +326,12 @@ struct TrackInfo {
         return inputMonitor != InputMonitorMode::Off || recordArmed;
     }
 
-    /// Live input reaches the chain: In always, Auto while armed, Off never.
-    /// Recording is decided by recordArmed alone and ignores this.
+    /// Live input reaches the chain: In always, Auto while the track is armed or
+    /// the current one, Off never. So the keyboard plays whichever track is being
+    /// worked on. Recording is decided by recordArmed alone and ignores this.
     bool monitorsInput() const {
         return inputMonitor == InputMonitorMode::In ||
-               (inputMonitor == InputMonitorMode::Auto && recordArmed);
+               (inputMonitor == InputMonitorMode::Auto && (recordArmed || current));
     }
 
     // View settings helpers

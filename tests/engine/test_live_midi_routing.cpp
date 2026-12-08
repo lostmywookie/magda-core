@@ -82,7 +82,7 @@ TEST_CASE("A monitoring track's route resolves to the devices it names", "[live-
         CHECK(entryFor(*snapshot, 1).audition == sources.auditionSourceFor(1));
     }
 
-    SECTION("An unarmed Auto track is the UI's activity light, not an audible input") {
+    SECTION("An unarmed Auto track that is not the current one is not an audible input") {
         auto track = monitoring(1, "all");
         track.inputMonitor = magda::InputMonitorMode::Auto;
 
@@ -92,17 +92,32 @@ TEST_CASE("A monitoring track's route resolves to the devices it names", "[live-
         CHECK(track.receivesLiveMidiInput());
         CHECK(entryFor(*snapshot, 1).sources.empty());
     }
+
+    SECTION("An Auto track hears them while it is the current one") {
+        auto track = monitoring(1, "all");
+        track.inputMonitor = magda::InputMonitorMode::Auto;
+        track.current = true;
+        auto other = monitoring(2, "all");
+        other.inputMonitor = magda::InputMonitorMode::Auto;
+
+        const auto snapshot = routing.resolve({track, other});
+        REQUIRE(snapshot != nullptr);
+
+        CHECK(entryFor(*snapshot, 1).sources.size() == 2);
+        CHECK(entryFor(*snapshot, 2).sources.empty());
+    }
 }
 
 TEST_CASE("Monitor mode and arm decide what reaches the chain", "[live-routing]") {
     host::LiveMidiSources sources;
     sources.registerAvailableDevices({kKeystep, kPush});
 
-    const auto heard = [&](magda::InputMonitorMode monitor, bool armed) {
+    const auto heard = [&](magda::InputMonitorMode monitor, bool armed, bool current = false) {
         host::LiveMidiRouting routing(sources);
         auto track = monitoring(1, "all");
         track.inputMonitor = monitor;
         track.recordArmed = armed;
+        track.current = current;
         const auto snapshot = routing.resolve({track});
         REQUIRE(snapshot != nullptr);
         return entryFor(*snapshot, 1).sources;
@@ -114,6 +129,10 @@ TEST_CASE("Monitor mode and arm decide what reaches the chain", "[live-routing]"
     CHECK(heard(magda::InputMonitorMode::Auto, true).size() == 2);
     CHECK(heard(magda::InputMonitorMode::In, false).size() == 2);
     CHECK(heard(magda::InputMonitorMode::In, true).size() == 2);
+
+    // The current track: Auto listens on it as on an armed one, Off still does not.
+    CHECK(heard(magda::InputMonitorMode::Auto, false, true).size() == 2);
+    CHECK(heard(magda::InputMonitorMode::Off, false, true).empty());
 }
 
 TEST_CASE("An armed track records its input whatever the monitor says", "[live-routing]") {
