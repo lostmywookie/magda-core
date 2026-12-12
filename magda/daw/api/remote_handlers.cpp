@@ -3695,7 +3695,9 @@ HandlerResult devicesSetParameterConfig(MagdaApi& api, const juce::var& input,
                     override_.minValue = static_cast<float>(static_cast<double>(item["minValue"]));
                 if (has(item, "maxValue"))
                     override_.maxValue = static_cast<float>(static_cast<double>(item["maxValue"]));
-                const auto& info = device->parameters[static_cast<size_t>(override_.index)];
+                // The described list, which the position counts; the model's
+                // own is shorter for a hosted plugin.
+                const auto& info = parameters[static_cast<size_t>(override_.index)];
                 if (override_.minValue.value_or(info.minValue) >=
                     override_.maxValue.value_or(info.maxValue))
                     return HandlerResult::fail(ErrorCode::ValidationFailed,

@@ -1353,7 +1353,14 @@ bool DeviceApiLive::setDeviceParameterConfig(const ChainNodePath& devicePath,
     if (uniqueId.isEmpty())
         return false;
 
-    const auto count = static_cast<int>(device->parameters.size());
+    // What a position counts: every parameter the instance reports, which is
+    // what devices.listParameters lists. The model of a hosted plugin mirrors
+    // only the ones something addresses (#2629), so counted against the model a
+    // freshly added plugin has no parameter to configure.
+    auto described = *device;
+    described.parameters = deviceParameterList(*device, devicePath);
+
+    const auto count = static_cast<int>(described.parameters.size());
     const auto isKnownIndex = [count](int index) { return index >= 0 && index < count; };
     const auto inRange = [&isKnownIndex](const std::optional<std::vector<int>>& indices) {
         return !indices || std::ranges::all_of(*indices, isKnownIndex);
@@ -1365,7 +1372,7 @@ bool DeviceApiLive::setDeviceParameterConfig(const ChainNodePath& devicePath,
         for (const auto& override_ : *update.parameterOverrides) {
             if (override_.index < 0 || override_.index >= count)
                 return false;
-            const auto& info = device->parameters[static_cast<size_t>(override_.index)];
+            const auto& info = described.parameters[static_cast<size_t>(override_.index)];
             const auto effectiveMin = override_.minValue.value_or(info.minValue);
             const auto effectiveMax = override_.maxValue.value_or(info.maxValue);
             if (effectiveMin >= effectiveMax)
@@ -1376,7 +1383,7 @@ bool DeviceApiLive::setDeviceParameterConfig(const ChainNodePath& devicePath,
     // Start from the device's own parameters so every one has an entry, then
     // overlay whatever was saved — a legacy file listing three indices must
     // not shrink the plugin to three configurable parameters.
-    auto config = PluginParameterConfigStore::fromDevice(*device);
+    auto config = PluginParameterConfigStore::fromDevice(described);
     if (const auto saved = PluginParameterConfigStore::load(uniqueId)) {
         config.aiPrompt = saved->aiPrompt;
 

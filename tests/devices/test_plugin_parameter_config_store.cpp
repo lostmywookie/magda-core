@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <limits>
 
+#include "TestAudioEngine.hpp"
 #include "magda/daw/api/device_api_live.hpp"
+#include "magda/daw/audio/plugin_manager/ExternalPluginState.hpp"
 #include "magda/daw/core/AppPaths.hpp"
 #include "magda/daw/core/ChainWalk.hpp"
 #include "magda/daw/core/DeviceInfo.hpp"
@@ -82,6 +84,20 @@ magda::DeviceInfo makeExternalDevice() {
     device.parameters[2].stableId = "mode";
     return device;
 }
+
+/// An engine whose instance reports every parameter of makeExternalDevice(),
+/// two slots up: the model of a hosted plugin mirrors only the ones something
+/// addresses, and a slot is not a position.
+class ReportingEngine final : public magda::test::TestAudioEngine {
+  public:
+    magda::HostParameters describeDeviceParameters(const magda::ChainNodePath&) const override {
+        magda::HostParameters reported;
+        reported.parameters = makeExternalDevice().parameters;
+        for (auto& parameter : reported.parameters)
+            parameter.paramIndex += 2;
+        return reported;
+    }
+};
 
 }  // namespace
 
@@ -552,5 +568,55 @@ TEST_CASE("A partial config update keeps the selections of a device with no conf
     CHECK(live.miniMixerParameters == std::vector<int>{2});
     CHECK(live.aiSoundDesignerParameters == std::vector<int>{0});
 
+    tm.clearAllTracks();
+}
+
+TEST_CASE("A config update reaches the parameters of a hosted plugin its model does not mirror",
+          "[param-config-store]") {
+    // devices.setParameterConfig on a plugin just added: nothing addresses a
+    // parameter yet, so the model holds none of them, and the positions a
+    // client sends count what the instance reports.
+    TempDataDir temp;
+    auto& tm = magda::TrackManager::getInstance();
+    tm.clearAllTracks();
+    ReportingEngine engine;
+    tm.setAudioEngine(&engine);
+
+    const auto trackId = tm.createTrack("Track");
+    auto device = makeExternalDevice();
+    device.parameters.clear();
+    const auto deviceId = tm.addDeviceToTrack(trackId, device);
+    const auto path = tm.findDevicePath(deviceId);
+
+    magda::DeviceApiLive devices;
+    magda::DeviceParameterConfigUpdate update;
+    update.aiAgentParameters = std::vector<int>{0, 2};
+    update.visibleParameters = std::vector<int>{1};
+    REQUIRE(devices.setDeviceParameterConfig(path, update));
+
+    const auto saved = store::load(device.uniqueId);
+    REQUIRE(saved.has_value());
+    REQUIRE(saved->entries.size() == 3);
+    CHECK(saved->entries[0].aiAgent);
+    CHECK_FALSE(saved->entries[1].aiAgent);
+    CHECK(saved->entries[2].aiAgent);
+    CHECK(saved->entries[1].visible);
+    CHECK(saved->entries[2].id == "mode");
+
+    // The live device takes the selections as slots, and mirrors no more than before.
+    const auto* track = tm.getTrack(trackId);
+    REQUIRE(track != nullptr);
+    REQUIRE(track->chain.fxChainElements.size() == 1);
+    const auto& live = magda::getDevice(track->chain.fxChainElements[0]);
+    CHECK(live.aiSoundDesignerParameters == std::vector<int>{2, 4});
+    CHECK(live.visibleParameters == std::vector<int>{3});
+    CHECK(live.parameters.empty());
+
+    // A position past what the instance reports is still refused.
+    magda::DeviceParameterConfigUpdate past;
+    past.aiAgentParameters = std::vector<int>{3};
+    CHECK_FALSE(devices.setDeviceParameterConfig(path, past));
+
+    tm.setAudioEngine(nullptr);
     tm.clearAllTracks();
 }

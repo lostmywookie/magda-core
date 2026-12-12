@@ -17,6 +17,7 @@
 #include "DeviceInfo.hpp"
 #include "RackInfo.hpp"
 #include "TrackManager.hpp"
+#include "engine/AudioEngine.hpp"
 
 namespace magda::PluginParameterConfigStore {
 namespace {
@@ -27,24 +28,70 @@ juce::String configIdFor(const DeviceInfo& device) {
     return device.uniqueId.isNotEmpty() ? device.uniqueId : device.pluginId;
 }
 
-bool applyConfigToMatchingDevice(const juce::String& uniqueId, DeviceInfo& device) {
+/// Every parameter the instance rendering `device` reports, or none: an
+/// internal device, no engine, an instance not built yet.
+std::vector<ParameterInfo> reportedParameters(const DeviceInfo& device, const ChainNodePath& path) {
+    if (device.format == PluginFormat::Internal || !path.isValid())
+        return {};
+    auto* engine = TrackManager::getInstance().getAudioEngine();
+    return engine != nullptr ? engine->describeDeviceParameters(path).parameters
+                             : std::vector<ParameterInfo>{};
+}
+
+bool applyConfigToMatchingDevice(const juce::String& uniqueId, DeviceInfo& device,
+                                 const ChainNodePath& path = {}) {
     if (configIdFor(device) != uniqueId)
         return false;
-    return applyToDevice(uniqueId, device);
+
+    // The model of a hosted plugin mirrors only the parameters something
+    // addresses (#2629), so applied to the model alone a config would select
+    // those and drop the rest. An entry is placed among the parameters the
+    // instance reports, as it is when the instance is built, and the model
+    // takes the selections from there.
+    auto reported = reportedParameters(device, path);
+    if (reported.empty())
+        return applyToDevice(uniqueId, device);
+
+    DeviceInfo described;
+    described.uniqueId = device.uniqueId;
+    described.pluginId = device.pluginId;
+    described.format = device.format;
+    described.parameters = std::move(reported);
+    if (!applyToDevice(uniqueId, described))
+        return false;
+
+    device.visibleParameters = std::move(described.visibleParameters);
+    device.miniMixerParameters = std::move(described.miniMixerParameters);
+    device.aiSoundDesignerParameters = std::move(described.aiSoundDesignerParameters);
+    device.aiSoundDesignerPrompt = described.aiSoundDesignerPrompt;
+    device.controlStyle = described.controlStyle;
+    for (auto& mirrored : device.parameters) {
+        const auto* configured = described.findParameterByIndex(mirrored.paramIndex);
+        if (configured == nullptr)
+            continue;
+        mirrored.unit = configured->unit;
+        mirrored.scale = configured->scale;
+        mirrored.minValue = configured->minValue;
+        mirrored.maxValue = configured->maxValue;
+        mirrored.choices = configured->choices;
+        mirrored.valueTable = configured->valueTable;
+    }
+    return true;
 }
 
 bool refreshElementParameterConfig(const juce::String& uniqueId,
-                                   std::vector<ChainElement>& elements) {
+                                   std::vector<ChainElement>& elements,
+                                   const ChainNodePath& parentPath) {
     bool changed = false;
     // Pads entered: a device on a Drum Grid pad is configured from the same
     // dialog as any other, and the walk is shared so that adding a container to
     // the model does not leave this one behind (#2204).
-    chain_walk::forEachDevice(elements, {}, chain_walk::Pads::Enter,
-                              [&changed, &uniqueId](DeviceInfo& device, const ChainNodePath&) {
-                                  changed =
-                                      applyConfigToMatchingDevice(uniqueId, device) || changed;
-                                  return true;
-                              });
+    chain_walk::forEachDevice(
+        elements, parentPath, chain_walk::Pads::Enter,
+        [&changed, &uniqueId](DeviceInfo& device, const ChainNodePath& path) {
+            changed = applyConfigToMatchingDevice(uniqueId, device, path) || changed;
+            return true;
+        });
     return changed;
 }
 
@@ -452,7 +499,8 @@ void refreshLiveDevices(const juce::String& uniqueId) {
         if (track == nullptr)
             continue;
 
-        bool changed = refreshElementParameterConfig(uniqueId, track->chain.fxChainElements);
+        bool changed = refreshElementParameterConfig(uniqueId, track->chain.fxChainElements,
+                                                     ChainNodePath::trackLevel(trackId));
         changed = refreshFlatParameterConfig(uniqueId, track->chain.postFxChainElements) || changed;
         changed =
             refreshFlatParameterConfig(uniqueId, track->chain.mixerAnalysisElements) || changed;
