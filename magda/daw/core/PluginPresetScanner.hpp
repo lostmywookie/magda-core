@@ -14,7 +14,8 @@
 namespace magda {
 
 /**
- * @brief Scans disk-based plugin presets (.vstpreset, .aupreset) per plugin.
+ * @brief Scans disk-based plugin presets (.vstpreset, .aupreset) per plugin, and the
+ *        library of a plugin that keeps presets in its own format (NativePluginPresets.hpp).
  *
  * Modern VST3 / AU plugins store their factory and user presets as files on
  * disk rather than exposing them through the legacy Programs API. This class
@@ -35,6 +36,9 @@ class PluginPresetScanner {
         juce::File file;    // Empty for folders
         bool isFolder = false;
         std::vector<Entry> children;  // Populated when isFolder
+        int item = -1;                // Which preset of a file in the plugin's own format
+        juce::StringArray tags;       // What the file says it is ("Bass"), as written
+        juce::String author;
     };
 
     /** Tree of presets. Top-level entries are direct children of all scan roots

@@ -309,6 +309,15 @@ class EngineExternalDevice final : public magda::engine::EngineDevice {
     /// holding the callback lock. True if any was applied or refused.
     bool applyParameterEdits();
 
+    /// One empty block, with the callback lock held: a VST3 takes what it was
+    /// handed as a parameter change, and some plugins a whole patch, only there.
+    void processSilence();
+
+    /// After a patch was written, with the callback lock held: make sure the plugin
+    /// has taken it. Surge XT does so in its next block, and describes the old one
+    /// until then.
+    void settlePatch();
+
     /// Whether @ref parameters_ has a row for @p slot.
     bool mapsSlot(int slot) const {
         return slot >= 0 && slot < static_cast<int>(parameters_.size());

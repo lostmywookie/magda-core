@@ -143,6 +143,8 @@ struct PresetRequest {
     PresetAction action = PresetAction::Programs;
     int programIndex = -1;
     juce::File file;
+    /// Which preset of a file in the plugin's own format (NativePluginPresets.hpp).
+    int item = 0;
     std::optional<AssignmentRequest> assignment;
 };
 struct PresetOutcome {

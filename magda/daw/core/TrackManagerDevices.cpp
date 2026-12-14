@@ -2022,6 +2022,8 @@ std::optional<DeviceInfo> TrackManager::prepareDevicePresetState(
     prepared.gainDb = presetDevice.gainDb;
     prepared.gainValue = std::pow(10.0f, presetDevice.gainDb / 20.0f);
     prepared.pluginState = stripPresetRuntimePluginState(presetDevice.pluginState);
+    // Restored ahead of the chunk, so the live one would win over the preset.
+    prepared.vst3Preset = presetDevice.vst3Preset;
     prepared.presetName = presetDevice.presetName;
     retargetPresetLinks(prepared.macros, prepared.mods, presetDevice.id, devicePath);
     return prepared;

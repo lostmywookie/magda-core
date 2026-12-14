@@ -109,7 +109,8 @@ class MagdaAudioEngine final : public AudioEngine,
     double deviceLatencySeconds(const ChainNodePath& devicePath) const override;
     std::optional<PluginPrograms> getPluginPrograms(const ChainNodePath& devicePath) override;
     bool setPluginCurrentProgram(const ChainNodePath& devicePath, int programIndex) override;
-    bool loadPluginPresetFile(const ChainNodePath& devicePath, const juce::File& file) override;
+    bool loadPluginPresetFile(const ChainNodePath& devicePath, const juce::File& file,
+                              int item = 0) override;
     bool savePluginPresetFile(const ChainNodePath& devicePath, const juce::File& file) override;
 
     bool showDeviceEditor(const ChainNodePath& devicePath) override;

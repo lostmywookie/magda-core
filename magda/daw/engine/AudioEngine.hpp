@@ -498,7 +498,8 @@ class AudioEngine : public AudioEngineListener {
     virtual bool setPluginCurrentProgram(const ChainNodePath&, int) {
         return false;
     }
-    virtual bool loadPluginPresetFile(const ChainNodePath&, const juce::File&) {
+    /// The int is which preset of a file that holds several (a DX7 bank).
+    virtual bool loadPluginPresetFile(const ChainNodePath&, const juce::File&, int = 0) {
         return false;
     }
     virtual bool savePluginPresetFile(const ChainNodePath&, const juce::File&) {

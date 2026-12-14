@@ -1453,13 +1453,14 @@ void AddDeviceByPathCommand::undo() {
 ReplaceDeviceByPathCommand::ReplaceDeviceByPathCommand(
     ChainNodePath devicePath, DeviceInfo replacement,
     std::vector<ReferenceTargetMapping> referenceRemaps, std::optional<DeviceInfo> presetState,
-    std::optional<juce::File> pluginPresetFile)
+    std::optional<juce::File> pluginPresetFile, int pluginPresetItem)
     : devicePath_(std::move(devicePath)),
       parentPath_(devicePath_.parentChain()),
       replacement_(std::move(replacement)),
       referenceRemaps_(std::move(referenceRemaps)),
       presetState_(std::move(presetState)),
-      pluginPresetFile_(std::move(pluginPresetFile)) {}
+      pluginPresetFile_(std::move(pluginPresetFile)),
+      pluginPresetItem_(pluginPresetItem) {}
 
 void ReplaceDeviceByPathCommand::execute() {
     auto& tm = TrackManager::getInstance();
@@ -1546,8 +1547,8 @@ void ReplaceDeviceByPathCommand::execute() {
     }
     if (pluginPresetFile_) {
         auto* engine = tm.getAudioEngine();
-        if (engine == nullptr ||
-            !engine->loadPluginPresetFile(replacementPath_, *pluginPresetFile_)) {
+        if (engine == nullptr || !engine->loadPluginPresetFile(replacementPath_, *pluginPresetFile_,
+                                                               pluginPresetItem_)) {
             rollbackStaged();
             return;
         }

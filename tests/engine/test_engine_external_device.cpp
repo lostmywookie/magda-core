@@ -270,6 +270,9 @@ class StubPlugin final : public juce::AudioPluginInstance {
     void releaseResources() override {}
 
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override {
+        if (const auto state = std::exchange(waitingState, std::nullopt))
+            tone->setValue(state->tone);
+
         channelsSeen = buffer.getNumChannels();
         samplesSeen = buffer.getNumSamples();
         inputSeen.makeCopyOf(buffer);
@@ -396,6 +399,10 @@ class StubPlugin final : public juce::AudioPluginInstance {
 
         State state{};
         std::memcpy(&state, data, sizeof(state));
+        if (takesStateInNextBlock) {
+            waitingState = state;
+            return;
+        }
         tone->setValue(state.tone);
         fixed->setValue(state.fixed);
         ++stateRestores;
@@ -469,6 +476,10 @@ class StubPlugin final : public juce::AudioPluginInstance {
 
     /// Third-party code handed a chunk it cannot read. Some throw.
     bool throwsOnState = false;
+
+    /// Surge XT leaves a patch to its next block, and describes the old one until then.
+    bool takesStateInNextBlock = false;
+    std::optional<State> waitingState;
 
     /// And some get part of the way through first.
     bool mutatesBeforeThrowing = false;
@@ -3836,6 +3847,26 @@ TEST_CASE("An apply answers with what the plugin holds afterwards", "[engine][ex
     const auto answered = apply(plane, key, preset);
     REQUIRE(answered.ok());
 
+    magda::applyCapturedPluginState(preset, answered.snapshot());
+    CHECK(preset.parameters[1].currentValue == Catch::Approx(0.6f));
+}
+
+TEST_CASE("A patch the plugin leaves to its next block is in what the apply reads back",
+          "[engine][external][control]") {
+    EditRig rig;
+    auto& plane = rig.plane();
+    auto preset = rig.model;
+    {
+        StubPlugin plugged(2, 2, 0);
+        plugged.tone->setValue(0.6f);
+        juce::MemoryBlock chunk;
+        plugged.getStateInformation(chunk);
+        preset.pluginState = chunk.toBase64Encoding();
+    }
+    rig.raw->takesStateInNextBlock = true;
+
+    const auto answered = apply(plane, rig.key, preset);
+    REQUIRE(answered.ok());
     magda::applyCapturedPluginState(preset, answered.snapshot());
     CHECK(preset.parameters[1].currentValue == Catch::Approx(0.6f));
 }

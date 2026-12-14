@@ -6,6 +6,7 @@
 #include <juce_core/juce_core.h>
 
 #include <cstring>
+#include <optional>
 
 namespace magda::vst3 {
 
@@ -34,6 +35,58 @@ inline juce::String classIdFromPreset(const juce::MemoryBlock& preset) {
     juce::String id(bytes + kVst3PresetClassIdOffset,
                     static_cast<size_t>(kVst3PresetClassIdLength));
     return id.containsOnly("0123456789ABCDEFabcdef") ? id : juce::String();
+}
+
+// The chunk list: 'List', count (int32), then per chunk its 4-byte id, offset and size (int64).
+inline constexpr int kVst3PresetListOffset = 40;
+inline constexpr int kVst3PresetHeaderSize = 48;
+
+// The component's state ('Comp') out of a .vstpreset blob, or nothing when it has none.
+inline std::optional<juce::MemoryBlock> componentStateFromPreset(const juce::MemoryBlock& preset) {
+    if (classIdFromPreset(preset).isEmpty())
+        return std::nullopt;
+    juce::MemoryInputStream in(preset, false);
+    const auto total = in.getTotalLength();
+    in.setPosition(kVst3PresetListOffset);
+    const auto list = in.readInt64();
+    if (list < kVst3PresetHeaderSize || list > total - 8)
+        return std::nullopt;
+    in.setPosition(list);
+    char id[4] = {};
+    in.read(id, 4);
+    if (std::memcmp(id, "List", 4) != 0)
+        return std::nullopt;
+    const auto count = in.readInt();
+    for (int i = 0; i < count && !in.isExhausted(); ++i) {
+        in.read(id, 4);
+        const auto offset = in.readInt64();
+        const auto size = in.readInt64();
+        if (std::memcmp(id, "Comp", 4) != 0)
+            continue;
+        if (offset < 0 || size < 0 || offset > total || size > total - offset)
+            return std::nullopt;
+        return juce::MemoryBlock(static_cast<const char*>(preset.getData()) + offset,
+                                 static_cast<size_t>(size));
+    }
+    return std::nullopt;
+}
+
+// A .vstpreset blob for the class `classId` holding nothing but the component's state. A
+// loader hands that state to the controller too, so the controller's own chunk may be absent.
+inline juce::MemoryBlock presetWithComponentState(const juce::String& classId,
+                                                  const juce::MemoryBlock& state) {
+    juce::MemoryOutputStream out;
+    out.write("VST3", 4);
+    out.writeInt(1);
+    out.write(classId.toRawUTF8(), static_cast<size_t>(kVst3PresetClassIdLength));
+    out.writeInt64(kVst3PresetHeaderSize + static_cast<juce::int64>(state.getSize()));
+    out.write(state.getData(), state.getSize());
+    out.write("List", 4);
+    out.writeInt(1);
+    out.write("Comp", 4);
+    out.writeInt64(kVst3PresetHeaderSize);
+    out.writeInt64(static_cast<juce::int64>(state.getSize()));
+    return out.getMemoryBlock();
 }
 
 }  // namespace magda::vst3

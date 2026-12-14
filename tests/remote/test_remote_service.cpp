@@ -1543,8 +1543,9 @@ TEST_CASE("devicePresets.list returns opaque path-free metadata",
     MockMagdaApi api;
     const auto path = ChainNodePath::topLevelDevice(1, 5);
     api.devices_.devices[path] = makeFilterDevice();
-    api.devices_.presets[path] = {{"device-preset:abc", "Init", "", "magda"},
-                                  {"plugin-preset:def", "Wide Pad", "Factory/Pads", "plugin"}};
+    api.devices_.presets[path] = {
+        {"device-preset:abc", "Init", "", "magda"},
+        {"plugin-preset:def", "Wide Pad", "Factory/Pads", "plugin", {"pad", "warm"}, "Somebody"}};
     RemoteApiService service(api);
 
     const auto response = run(service, "devicePresets.list", pathInput(path));
@@ -1555,7 +1556,18 @@ TEST_CASE("devicePresets.list returns opaque path-free metadata",
     REQUIRE(presets->size() == 2);
     CHECK((*presets)[0]["id"].toString() == "device-preset:abc");
     CHECK((*presets)[1]["category"].toString() == "Factory/Pads");
+    CHECK((*presets)[1]["tags"].size() == 2);
+    CHECK((*presets)[1]["author"].toString() == "Somebody");
+    CHECK((*presets)[0]["tags"].size() == 0);
     CHECK_FALSE(juce::JSON::toString(response.result).containsIgnoreCase("path"));
+
+    auto page = pathInput(path);
+    page.getDynamicObject()->setProperty("offset", 1);
+    page.getDynamicObject()->setProperty("limit", 5);
+    const auto second = run(service, "devicePresets.list", page);
+    REQUIRE(second.ok);
+    REQUIRE(second.result.size() == 1);
+    CHECK(second.result[0]["name"].toString() == "Wide Pad");
 
     const auto missing =
         run(service, "devicePresets.list", pathInput(ChainNodePath::topLevelDevice(1, 99)));
@@ -1947,6 +1959,42 @@ TEST_CASE("devices.openEditor opens the editor without burning a revision",
         run(service, "devices.openEditor", pathInput(ChainNodePath::topLevelDevice(1, 99)));
     REQUIRE_FALSE(missing.ok);
     REQUIRE(errorCodeOf(missing) == "not_found");
+}
+
+TEST_CASE("devices.quickControls labels the macros and follows the user's choice",
+          "[remote][service][devices][quick-controls]") {
+    const MessageThreadRelaxation relaxation;
+    MockMagdaApi api;
+    const auto path = ChainNodePath::topLevelDevice(1, 5);
+    auto device = makeFilterDevice();
+    device.parameters.clear();
+    for (const auto* name : {"M1: Wobble", "M2: -", "Cutoff"}) {
+        ParameterInfo info;
+        info.paramIndex = static_cast<int>(device.parameters.size()) + 2;
+        info.name = name;
+        device.parameters.push_back(info);
+    }
+    api.devices_.devices[path] = device;
+    RemoteApiService service(api);
+
+    const auto found = run(service, "devices.quickControls", pathInput(path));
+    REQUIRE(found.ok);
+    REQUIRE(found.result.size() == 2);
+    CHECK(found.result[0]["label"].toString() == "Wobble");
+    CHECK(found.result[0]["origin"].toString() == "macro");
+    CHECK(static_cast<int>(found.result[0]["parameter"]["index"]) == 2);
+    CHECK(found.result[1]["origin"].toString() == "recognised");
+
+    api.devices_.devices[path].visibleParameters = {3};
+    const auto chosen = run(service, "devices.quickControls", pathInput(path));
+    REQUIRE(chosen.ok);
+    REQUIRE(chosen.result.size() == 1);
+    CHECK(chosen.result[0]["origin"].toString() == "chosen");
+
+    const auto missing =
+        run(service, "devices.quickControls", pathInput(ChainNodePath::topLevelDevice(1, 99)));
+    REQUIRE_FALSE(missing.ok);
+    CHECK(errorCodeOf(missing) == "not_found");
 }
 
 TEST_CASE("devices.setParameterConfig updates the customization and echoes the parameters",

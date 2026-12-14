@@ -8,6 +8,7 @@
 #include <optional>
 #include <utility>
 
+#include "NativePluginPresets.hpp"
 #include "audio/Vst3Preset.hpp"
 
 namespace magda {
@@ -87,6 +88,9 @@ std::vector<juce::File> userRootsFor(PluginFormat format) {
     if (format == PluginFormat::VST3) {
         auto local = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
         roots.push_back(local.getChildFile("VST3 Presets"));
+        // Where Steinberg's own convention puts them, and most plugins save.
+        roots.push_back(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                            .getChildFile("VST3 Presets"));
     }
 #elif JUCE_LINUX
     if (format == PluginFormat::VST3) {
@@ -268,6 +272,8 @@ PluginPresetScanner::PresetTree PluginPresetScanner::scanPlugin(const DeviceInfo
         if (!rootEntry.children.empty())
             mergeInto(tree.roots, std::move(rootEntry.children));
     }
+    const auto library = native_presets::libraryOf(device);
+    mergeInto(tree.roots, native_presets::scan(library, native_presets::rootsOf(library)));
     sortEntries(tree.roots);
     return tree;
 }

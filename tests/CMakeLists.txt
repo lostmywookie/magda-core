@@ -82,6 +82,8 @@ set(TEST_SOURCES
     devices/test_device_preset_envelope.cpp
     # Rack and plugin-native presets dropped on a chain or a device slot (#1329)
     devices/test_preset_drops.cpp
+    devices/test_native_plugin_presets.cpp
+    devices/test_quick_controls.cpp
     # Racks listed and dropped as devices from the browser (#3417)
     devices/test_rack_devices.cpp
     devices/test_device_state_hydration.cpp

@@ -170,6 +170,7 @@ HandlerResult devicesMove(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesSetBypassed(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesSetInsert(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesListParameters(MagdaApi&, const juce::var&, const RequestContext&);
+HandlerResult devicesQuickControls(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesSetParameter(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesSetParameters(MagdaApi&, const juce::var&, const RequestContext&);
 HandlerResult devicesSetParameterConfig(MagdaApi&, const juce::var&, const RequestContext&);

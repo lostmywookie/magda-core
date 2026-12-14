@@ -22,6 +22,7 @@
 #include "../core/DrumGridPads.hpp"
 #include "../core/InsertCcKnobs.hpp"
 #include "../core/LegacyDeviceAliases.hpp"
+#include "../core/NativePluginPresets.hpp"
 #include "../core/PadCommands.hpp"
 #include "../core/ParameterUtils.hpp"
 #include "../core/PluginCapabilities.hpp"
@@ -377,8 +378,15 @@ std::optional<ChainNodePath> owningGridPath(const ChainNodePath& padPath) {
     return result;
 }
 
-juce::String pluginPresetId(const DeviceInfo& device, const juce::File& file) {
-    auto stream = file.createInputStream();
+juce::String pluginPresetId(const DeviceInfo& device, const PluginPresetScanner::Entry& entry) {
+    // A plugin's own library runs to thousands of files, so these are named by
+    // where they are: hashing the contents would read all of them per request.
+    if (entry.item >= 0) {
+        const auto place = entry.file.getFullPathName() + "|" + juce::String(entry.item);
+        return "plugin-preset:" + juce::SHA256(place.toUTF8()).toHexString().substring(0, 24);
+    }
+
+    auto stream = entry.file.createInputStream();
     if (stream == nullptr)
         return {};
     const auto contentHash = juce::SHA256(*stream).toHexString();
@@ -398,25 +406,45 @@ void appendPluginPresets(const DeviceInfo& device,
             continue;
         }
 
-        const auto id = pluginPresetId(device, entry.file);
+        const auto id = pluginPresetId(device, entry);
         if (id.isEmpty())
             continue;
-        out.push_back({id, entry.name, category, "plugin"});
+        out.push_back({id, entry.name, category, "plugin",
+                       std::vector<juce::String>(entry.tags.begin(), entry.tags.end()),
+                       entry.author});
     }
 }
 
-std::optional<juce::File> findPluginPresetFile(
+const PluginPresetScanner::Entry* findPluginPreset(
     const DeviceInfo& device, const std::vector<PluginPresetScanner::Entry>& entries,
     const juce::String& presetId) {
     for (const auto& entry : entries) {
         if (entry.isFolder) {
-            if (auto found = findPluginPresetFile(device, entry.children, presetId))
+            if (const auto* found = findPluginPreset(device, entry.children, presetId))
                 return found;
-        } else if (pluginPresetId(device, entry.file) == presetId) {
-            return entry.file;
+        } else if (pluginPresetId(device, entry) == presetId) {
+            return &entry;
         }
     }
-    return std::nullopt;
+    return nullptr;
+}
+
+const juce::String kProgramIdPrefix = "plugin-program:";
+
+/// The plugin's program list as presets. A list of one is the state it starts in.
+std::vector<DevicePresetEntry> programPresets(const ChainNodePath& devicePath) {
+    std::vector<DevicePresetEntry> presets;
+    auto* engine = TrackManager::getInstance().getAudioEngine();
+    const auto programs = engine != nullptr ? engine->getPluginPrograms(devicePath) : std::nullopt;
+    if (!programs || programs->names.size() < 2)
+        return presets;
+    for (int i = 0; i < programs->names.size(); ++i) {
+        const auto name = programs->names[i].trim();
+        presets.push_back({kProgramIdPrefix + juce::String(i),
+                           name.isNotEmpty() ? name : "Program " + juce::String(i + 1), "Built-in",
+                           "plugin"});
+    }
+    return presets;
 }
 
 std::vector<BoundControlReference> boundControlReferences() {
@@ -705,6 +733,11 @@ std::vector<DevicePresetEntry> DeviceApiLive::getDevicePresets(
 
     const auto& pluginPresets = PluginPresetScanner::getInstance().getPresets(*device);
     appendPluginPresets(*device, pluginPresets.roots, {}, presets);
+
+    // Where the library itself is read, the program list is a part of it.
+    if (device->format != PluginFormat::Internal &&
+        native_presets::libraryOf(*device) == native_presets::Library::None)
+        std::ranges::move(programPresets(devicePath), std::back_inserter(presets));
     return presets;
 }
 
@@ -720,6 +753,13 @@ ApplyDevicePresetResult DeviceApiLive::applyPreset(const ChainNodePath& devicePa
     if (entry == listed.end())
         return {ApplyDevicePresetStatus::PresetNotFound, {}};
 
+    // What undo goes back to: the sound as it is, edits in the plugin's window included.
+    if (live->format != PluginFormat::Internal) {
+        PluginService::getInstance().capturePluginStateAt(devicePath);
+        live = tracks.getDeviceInChainByPath(devicePath);
+        if (live == nullptr)
+            return {ApplyDevicePresetStatus::DeviceNotFound, {}};
+    }
     const auto before = *live;
     DeviceInfo prepared;
     if (entry->source == "magda") {
@@ -734,15 +774,21 @@ ApplyDevicePresetResult DeviceApiLive::applyPreset(const ChainNodePath& devicePa
         prepared = *staged;
     } else if (entry->source == "plugin") {
         const auto& roots = PluginPresetScanner::getInstance().getPresets(*live).roots;
-        const auto file = findPluginPresetFile(*live, roots, presetId);
+        const bool isProgram = presetId.startsWith(kProgramIdPrefix);
+        const auto* preset = isProgram ? nullptr : findPluginPreset(*live, roots, presetId);
         auto* engine = tracks.getAudioEngine();
-        if (!file || engine == nullptr)
+        if ((preset == nullptr && !isProgram) || engine == nullptr)
             return {ApplyDevicePresetStatus::LoadFailed, {}};
 
         // A hosted preset can only be decoded by its plugin. Stage it on the
         // instance, capture the complete model state, then restore the original
         // state before deciding whether to commit one undoable edit.
-        if (!engine->loadPluginPresetFile(devicePath, *file)) {
+        const bool loaded =
+            isProgram
+                ? engine->setPluginCurrentProgram(
+                      devicePath, presetId.substring(kProgramIdPrefix.length()).getIntValue())
+                : engine->loadPluginPresetFile(devicePath, preset->file, std::max(preset->item, 0));
+        if (!loaded) {
             tracks.applyDevicePreset(devicePath, before);
             return {ApplyDevicePresetStatus::LoadFailed, {}};
         }
@@ -753,7 +799,7 @@ ApplyDevicePresetResult DeviceApiLive::applyPreset(const ChainNodePath& devicePa
             return {ApplyDevicePresetStatus::LoadFailed, {}};
         }
         prepared = *staged;
-        prepared.presetName = file->getFileNameWithoutExtension();
+        prepared.presetName = entry->name;
         if (!tracks.applyDevicePreset(devicePath, before))
             return {ApplyDevicePresetStatus::LoadFailed, {}};
     } else {
@@ -791,6 +837,7 @@ ReplaceDeviceResult DeviceApiLive::replaceDevice(const ChainNodePath& devicePath
     daw::audio::applyDeviceDeclaration(*replacement);
     std::optional<DeviceInfo> presetState;
     std::optional<juce::File> pluginPresetFile;
+    int pluginPresetItem = 0;
     if (presetId && presetId->isNotEmpty()) {
         std::vector<DevicePresetEntry> listed;
         for (const auto& preset :
@@ -812,9 +859,11 @@ ReplaceDeviceResult DeviceApiLive::replaceDevice(const ChainNodePath& devicePath
             replacement->parameters = loaded.parameters;
             presetState = std::move(loaded);
         } else if (entry->source == "plugin") {
-            pluginPresetFile = findPluginPresetFile(*replacement, pluginPresets.roots, *presetId);
-            if (!pluginPresetFile)
+            const auto* preset = findPluginPreset(*replacement, pluginPresets.roots, *presetId);
+            if (preset == nullptr)
                 return {ReplaceDeviceStatus::LoadFailed, {}, {}};
+            pluginPresetFile = preset->file;
+            pluginPresetItem = std::max(preset->item, 0);
         } else {
             return {ReplaceDeviceStatus::PresetNotFound, {}, {}};
         }
@@ -830,7 +879,7 @@ ReplaceDeviceResult DeviceApiLive::replaceDevice(const ChainNodePath& devicePath
 
     auto command = std::make_unique<ReplaceDeviceByPathCommand>(
         devicePath, std::move(*replacement), std::move(preflight.mappings), std::move(presetState),
-        std::move(pluginPresetFile));
+        std::move(pluginPresetFile), pluginPresetItem);
     auto* raw = command.get();
     if (!UndoManager::getInstance().executeCommand(std::move(command)))
         return {ReplaceDeviceStatus::LoadFailed, {}, {}};

@@ -439,6 +439,8 @@ struct DeviceDto {
     bool instrument = false;
     bool bypassed = false;
     double gainDb = 0.0;
+    /// The preset last loaded into it, folder included for one saved in MAGDA; empty for none.
+    juce::String presetName;
     DeviceSidechainDto sidechain;
 
     bool operator==(const DeviceDto&) const = default;
@@ -569,6 +571,8 @@ struct DevicePresetDto {
     juce::String name;
     juce::String category;
     juce::String source;  // "magda" | "plugin"
+    std::vector<juce::String> tags = {};
+    juce::String author = {};
 
     bool operator==(const DevicePresetDto&) const = default;
 };

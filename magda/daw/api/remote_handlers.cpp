@@ -29,9 +29,12 @@
 #include "../core/DrumGridPads.hpp"
 #include "../core/MidiFileWriter.hpp"
 #include "../core/MidiNoteCommands.hpp"
+#include "../core/NativePluginPresets.hpp"
 #include "../core/ParameterUtils.hpp"
 #include "../core/PluginParameterConfigStore.hpp"
+#include "../core/PluginPresetScanner.hpp"
 #include "../core/PresetManager.hpp"
+#include "../core/QuickControls.hpp"
 #include "../core/SourcePool.hpp"
 #include "../core/TempoMap.hpp"
 #include "../core/TimeStretchModes.hpp"
@@ -3398,13 +3401,16 @@ HandlerResult devicePresetsList(MagdaApi& api, const juce::var& input, const Req
     const auto path = toChainNodePath(devicePathFromJson(input["devicePath"]));
     if (!path)
         return HandlerResult::fail(ErrorCode::ValidationFailed, "devicePath does not resolve");
-    if (api.devices().getDevice(*path) == nullptr)
+    const auto* device = api.devices().getDevice(*path);
+    if (device == nullptr)
         return HandlerResult::fail(ErrorCode::NotFound, "no device at devicePath");
+    if (readBool(input, "refresh"))
+        PluginPresetScanner::getInstance().rescan(*device);
 
     std::vector<juce::var> items;
     for (const auto& preset : api.devices().getDevicePresets(*path))
         items.push_back(toJson(makeDevicePresetDto(preset)));
-    return HandlerResult::ok(toJsonArray(items));
+    return HandlerResult::ok(pagedJsonArray(items, input));
 }
 
 HandlerResult devicesApplyPreset(MagdaApi& api, const juce::var& input, const RequestContext&) {
@@ -3617,6 +3623,34 @@ HandlerResult devicesListParameters(MagdaApi& api, const juce::var& input, const
         if (query.isEmpty() || parameter.name.containsIgnoreCase(query))
             items.push_back(toJson(parameter));
     return HandlerResult::ok(pagedJsonArray(items, input));
+}
+
+HandlerResult devicesQuickControls(MagdaApi& api, const juce::var& input, const RequestContext&) {
+    const auto path = toChainNodePath(devicePathFromJson(input["devicePath"]));
+    if (!path)
+        return HandlerResult::fail(ErrorCode::ValidationFailed, "devicePath does not resolve");
+    const auto* device = api.devices().getDevice(*path);
+    if (device == nullptr)
+        return HandlerResult::fail(ErrorCode::NotFound, "no device at devicePath");
+
+    const auto parameters = makeDeviceParameterDtos(*device, *path);
+    std::vector<juce::var> items;
+    for (const auto& control :
+         quickControls(deviceParameterList(*device, *path), device->visibleParameters,
+                       native_presets::macroNames(*device))) {
+        const auto parameter =
+            std::ranges::find(parameters, control.paramIndex, &DeviceParameterDto::index);
+        if (parameter == parameters.end())
+            continue;
+        auto* item = new juce::DynamicObject();
+        item->setProperty("label", control.label);
+        item->setProperty("origin", control.origin == QuickControlOrigin::Chosen  ? "chosen"
+                                    : control.origin == QuickControlOrigin::Macro ? "macro"
+                                                                                  : "recognised");
+        item->setProperty("parameter", toJson(*parameter));
+        items.push_back(juce::var(item));
+    }
+    return HandlerResult::ok(toJsonArray(items));
 }
 
 HandlerResult devicesSetParameterConfig(MagdaApi& api, const juce::var& input,

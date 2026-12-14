@@ -471,8 +471,9 @@ std::optional<PluginPrograms> MagdaAudioEngine::getPluginPrograms(const ChainNod
 bool MagdaAudioEngine::setPluginCurrentProgram(const ChainNodePath& path, int index) {
     return host_->setPluginCurrentProgram(path, index);
 }
-bool MagdaAudioEngine::loadPluginPresetFile(const ChainNodePath& path, const juce::File& file) {
-    return host_->loadPluginPresetFile(path, file);
+bool MagdaAudioEngine::loadPluginPresetFile(const ChainNodePath& path, const juce::File& file,
+                                            int item) {
+    return host_->loadPluginPresetFile(path, file, item);
 }
 bool MagdaAudioEngine::savePluginPresetFile(const ChainNodePath& path, const juce::File& file) {
     return host_->savePluginPresetFile(path, file);

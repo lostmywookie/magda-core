@@ -15,6 +15,8 @@
 #include <utility>
 
 #include "DeviceControl.hpp"
+#include "Vst3Preset.hpp"
+#include "core/NativePluginPresets.hpp"
 #include "core/ParameterUtils.hpp"
 #include "plugin_manager/ExternalPluginState.hpp"
 
@@ -556,14 +558,50 @@ bool EngineExternalDevice::fenceParameterEdits() {
     if (!prepared_ || instance_->isSuspended())
         return false;
 
+    processSilence();
+
+    awaitingBlock_.store(false, std::memory_order_release);
+    return true;
+}
+
+void EngineExternalDevice::processSilence() {
+    if (!prepared_ || instance_->isSuspended())
+        return;
+
     // A block arriving meanwhile passes through, as it does during a capture.
     scratch_.clear();
     midi_.clear();
     instance_->processBlock(scratch_, midi_);
     midi_.clear();
+}
 
-    awaitingBlock_.store(false, std::memory_order_release);
-    return true;
+void EngineExternalDevice::settlePatch() {
+    if (!prepared_ || instance_->isSuspended())
+        return;
+
+    const auto state = [this] {
+        juce::MemoryBlock read;
+        try {
+            instance_->getStateInformation(read);
+        } catch (...) {
+            read.reset();
+        }
+        return read;
+    };
+    const auto written = state();
+    processSilence();
+    const auto held = state();
+    if (held.isEmpty() || held == written)
+        return;
+
+    // It took the patch in that block, after telling the host its old values: only
+    // a state written to it makes it tell them again.
+    try {
+        instance_->setStateInformation(held.getData(), static_cast<int>(held.getSize()));
+    } catch (...) {
+        return;
+    }
+    processSilence();
 }
 
 bool EngineExternalDevice::applyParameterEdits() {
@@ -955,7 +993,10 @@ void EngineExternalDevice::process(magda::engine::DeviceBlock& block) {
 PresetOutcome EngineExternalDevice::pluginPreset(const PresetRequest& request) {
     juce::MemoryBlock fileData;
     const auto extension = request.file.getFileExtension().toLowerCase();
-    if (request.action == PresetAction::LoadFile || request.action == PresetAction::SaveFile) {
+    const bool native = request.action == PresetAction::LoadFile &&
+                        magda::native_presets::isNativeFile(request.file);
+    if (!native &&
+        (request.action == PresetAction::LoadFile || request.action == PresetAction::SaveFile)) {
         if (extension != ".vstpreset" && extension != ".aupreset")
             return {.failure = "unsupported preset file extension"};
         if (request.action == PresetAction::LoadFile &&
@@ -981,6 +1022,18 @@ PresetOutcome EngineExternalDevice::pluginPreset(const PresetRequest& request) {
             if (request.programIndex < 0 || request.programIndex >= instance_->getNumPrograms())
                 return {.failure = "the requested program does not exist"};
             instance_->setCurrentProgram(request.programIndex);
+        } else if (native) {
+            const auto held = magda::readVst3Preset(*instance_).preset;
+            const auto state = magda::native_presets::componentState(
+                request.file, request.item,
+                magda::vst3::componentStateFromPreset(held).value_or(juce::MemoryBlock{}));
+            if (!state)
+                return {.failure = "could not read the preset file"};
+            if (magda::writeVst3Preset(*instance_,
+                                       magda::vst3::presetWithComponentState(
+                                           magda::vst3::classIdFromPreset(held), *state)) !=
+                magda::Vst3PresetOutcome::Applied)
+                return {.failure = "the plugin refused the preset"};
         } else if (request.action == PresetAction::LoadFile) {
             if (extension == ".vstpreset") {
                 if (magda::writeVst3Preset(*instance_, fileData) !=
@@ -1000,6 +1053,7 @@ PresetOutcome EngineExternalDevice::pluginPreset(const PresetRequest& request) {
         }
 
         if (request.action != PresetAction::SaveFile) {
+            settlePatch();
             catalogStale_.store(true, std::memory_order_release);
             auto snapshot = captureState();
             if (!snapshot)
@@ -1070,6 +1124,8 @@ magda::SavedStateOutcome EngineExternalDevice::applyState(const magda::DeviceInf
     {
         const juce::ScopedLock lock(instance_->getCallbackLock());
         std::ranges::fill(lastTable_, std::numeric_limits<float>::quiet_NaN());
+        if (outcome != magda::SavedStateOutcome::Failed)
+            settlePatch();
     }
 
     // A chunk can rename parameters as well as move them.

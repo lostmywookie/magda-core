@@ -220,6 +220,7 @@ DeviceDto makeDeviceDto(const DeviceInfo& device, TrackId trackId, std::optional
     dto.instrument = device.isInstrument;
     dto.bypassed = device.bypassed;
     dto.gainDb = device.gainDb;
+    dto.presetName = device.presetName;
     dto.sidechain = makeSidechainDto(device);
     return dto;
 }
@@ -719,7 +720,7 @@ DeviceCatalogEntryDto makeDeviceCatalogEntryDto(const DeviceCatalogEntry& entry)
 }
 
 DevicePresetDto makeDevicePresetDto(const DevicePresetEntry& entry) {
-    return {entry.id, entry.name, entry.category, entry.source};
+    return {entry.id, entry.name, entry.category, entry.source, entry.tags, entry.author};
 }
 
 std::vector<DeviceParameterDto> makeDeviceParameterDtos(const DeviceInfo& device,

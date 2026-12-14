@@ -28,6 +28,9 @@ struct DevicePresetMenu {
     juce::PopupMenu menu;
     juce::StringArray presetPaths;
     juce::Array<juce::File> pluginFiles;
+    /// Which preset of its file each of pluginFiles is, and what it is called.
+    juce::Array<int> pluginItems;
+    juce::StringArray pluginNames;
 };
 
 /**
@@ -53,9 +56,10 @@ void showDevicePresetMenu(juce::Component* targetComponent, const magda::DeviceI
                           DevicePresetMenuCallbacks callbacks);
 
 /** @brief Loads a plugin's own preset @p file into the device at @p devicePath, naming the slot
- * after it. */
+ * after it, or @p name for one of several presets in a file. */
 void loadPluginPresetFile(const magda::ChainNodePath& devicePath, const juce::File& file,
-                          const std::function<void()>& onLoaded);
+                          const std::function<void()>& onLoaded, int item = 0,
+                          const juce::String& name = {});
 
 /** @brief Ask for a name, pre-filled with the current preset's, and save a MAGDA preset. */
 void showSaveMagdaPresetDialog(const magda::DeviceInfo& device,

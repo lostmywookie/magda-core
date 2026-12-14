@@ -82,6 +82,7 @@ TEST_CASE("Remote API registry is versioned, discoverable, and unique", "[remote
         REQUIRE(operation->requiredScope == Scope::Edit);
     }
     REQUIRE(registry.find("devicePresets.list") != nullptr);
+    REQUIRE(registry.find("devices.quickControls") != nullptr);
     REQUIRE(registry.find("devices.openEditor") != nullptr);
     for (const auto* name : {"racks.create", "racks.remove", "racks.update", "chains.create",
                              "chains.remove", "chains.update"})
@@ -914,6 +915,8 @@ TEST_CASE("Device preset discovery is path-free and device-scoped",
     CHECK(properties->hasProperty("name"));
     CHECK(properties->hasProperty("category"));
     CHECK(properties->hasProperty("source"));
+    CHECK(properties->hasProperty("tags"));
+    CHECK(properties->hasProperty("author"));
     CHECK_FALSE(properties->hasProperty("path"));
     CHECK_FALSE(properties->hasProperty("file"));
     CHECK_FALSE(properties->hasProperty("state"));
@@ -1240,7 +1243,7 @@ TEST_CASE("Remote API DTOs round-trip through JSON", "[remote-api][contract][dto
     const DeviceSidechainDto sidechain{"audio", 2, "audio", 4, "preFx", -4.5, true};
     const DeviceGraphDto graph{
         {{10, 3, 20, 30, makeDevicePathDto(ChainNodePath::chainDevice(3, 20, 30, 10)), "Synth",
-          "instrument", "internal", true, false, -3.0, sidechain}},
+          "instrument", "internal", true, false, -3.0, "Bass/Reese", sidechain}},
         {{20,
           3,
           std::nullopt,
@@ -1270,7 +1273,8 @@ TEST_CASE("Remote API DTOs round-trip through JSON", "[remote-api][contract][dto
         "internal", "instrument", true};
     requireRoundTrip(catalogEntry, deviceCatalogEntryFromJson);
 
-    const DevicePresetDto preset{"device-preset:opaque", "Reese 808", "Bass", "magda"};
+    const DevicePresetDto preset{"device-preset:opaque", "Reese 808", "Bass", "magda",
+                                 {"bass", "dark"},       "Somebody"};
     requireRoundTrip(preset, devicePresetFromJson);
 
     const SelectionDto selection{3, 9, {9, 12}, 5, 6, 9, {0, 2}};

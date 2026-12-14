@@ -532,6 +532,34 @@ TEST_CASE("Chain presets stay in the legacy format", "[preset-envelope]") {
     CHECK(loaded.size() == 1);
 }
 
+TEST_CASE("A preset of a VST3 brings its own portable state, not the live one",
+          "[preset-envelope]") {
+    auto& tracks = TrackManager::getInstance();
+    tracks.clearAllTracks();
+    DeviceInfo live;
+    live.name = "Synth";
+    live.pluginId = "synth";
+    live.format = PluginFormat::VST3;
+    live.vst3Preset = "bGl2ZQ==";
+    const auto trackId = tracks.createTrack("Synth", TrackType::Media);
+    const auto path =
+        ChainNodePath::topLevelDevice(trackId, tracks.addDeviceToTrack(trackId, live));
+
+    auto preset = live;
+    preset.pluginState = "chunk";
+    preset.vst3Preset = "cHJlc2V0";
+    auto prepared = tracks.prepareDevicePresetState(path, preset);
+    REQUIRE(prepared);
+    CHECK(prepared->vst3Preset == preset.vst3Preset);
+
+    // A preset without one is restored from its chunk.
+    preset.vst3Preset = {};
+    prepared = tracks.prepareDevicePresetState(path, preset);
+    REQUIRE(prepared);
+    CHECK(prepared->vst3Preset.isEmpty());
+    tracks.clearAllTracks();
+}
+
 TEST_CASE("An External Instrument preset brings back its routing and CC knobs",
           "[preset-envelope][3164]") {
     ScratchPresets scratch;

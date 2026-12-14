@@ -3,6 +3,7 @@
 
 #include "slot/DevicePresetMenu.hpp"
 
+#include <algorithm>
 #include <optional>
 
 #include "core/PluginPresetScanner.hpp"
@@ -67,18 +68,20 @@ void buildPresetSubmenu(juce::PopupMenu& menu, const juce::File& dir, const juce
 
 void buildPluginPresetSubmenu(juce::PopupMenu& menu,
                               const std::vector<magda::PluginPresetScanner::Entry>& entries,
-                              int idBase, juce::Array<juce::File>& outFiles,
+                              int idBase, DevicePresetMenu& out,
                               const juce::String& currentLoaded) {
     for (const auto& entry : entries) {
         if (entry.isFolder) {
             juce::PopupMenu submenu;
-            buildPluginPresetSubmenu(submenu, entry.children, idBase, outFiles, currentLoaded);
+            buildPluginPresetSubmenu(submenu, entry.children, idBase, out, currentLoaded);
             if (submenu.getNumItems() > 0)
                 menu.addSubMenu(entry.name, submenu);
         } else {
-            outFiles.add(entry.file);
-            menu.addItem(idBase + outFiles.size() - 1, entry.name, true,
-                         currentLoaded == entry.file.getFileNameWithoutExtension());
+            out.pluginFiles.add(entry.file);
+            out.pluginItems.add(std::max(entry.item, 0));
+            out.pluginNames.add(entry.name);
+            menu.addItem(idBase + out.pluginFiles.size() - 1, entry.name, true,
+                         currentLoaded == entry.name);
         }
     }
 }
@@ -163,18 +166,19 @@ void saveDefaultPreset(const magda::DeviceInfo& device, const magda::ChainNodePa
 }  // namespace
 
 void loadPluginPresetFile(const magda::ChainNodePath& devicePath, const juce::File& file,
-                          const std::function<void()>& onLoaded) {
+                          const std::function<void()>& onLoaded, int item,
+                          const juce::String& name) {
     auto* engine = getAudioEngine();
     if (engine == nullptr)
         return;
 
-    if (!engine->loadPluginPresetFile(devicePath, file)) {
+    if (!engine->loadPluginPresetFile(devicePath, file, item)) {
         showPresetErrorAsync("Load Preset Failed",
                              "Could not load \"" + file.getFileName() + "\".");
         return;
     }
 
-    rememberPresetName(devicePath, file.getFileNameWithoutExtension());
+    rememberPresetName(devicePath, name.isNotEmpty() ? name : file.getFileNameWithoutExtension());
     if (onLoaded)
         onLoaded();
 }
@@ -409,7 +413,7 @@ DevicePresetMenu buildDevicePresetMenu(
     menu.addSeparator();
     if (!plugin.files.empty()) {
         juce::PopupMenu files;
-        buildPluginPresetSubmenu(files, plugin.files, kPluginPresetIdBase, result.pluginFiles,
+        buildPluginPresetSubmenu(files, plugin.files, kPluginPresetIdBase, result,
                                  device.presetName);
         menu.addSubMenu("Plugin Presets", files);
     }
@@ -453,6 +457,7 @@ void showDevicePresetMenu(juce::Component* targetComponent, const magda::DeviceI
     content.menu.showMenuAsync(
         juce::PopupMenu::Options().withTargetComponent(targetComponent),
         [device, devicePath, presetPaths = content.presetPaths, pluginFiles = content.pluginFiles,
+         pluginItems = content.pluginItems, pluginNames = content.pluginNames,
          callbacks = std::move(callbacks)](int chosen) {
             if (callbacks.onDismissed)
                 callbacks.onDismissed();
@@ -472,7 +477,8 @@ void showDevicePresetMenu(juce::Component* targetComponent, const magda::DeviceI
             } else if (chosen >= kPluginPresetIdBase) {
                 const int index = chosen - kPluginPresetIdBase;
                 if (index < pluginFiles.size())
-                    loadPluginPresetFile(devicePath, pluginFiles[index], callbacks.onNameChanged);
+                    loadPluginPresetFile(devicePath, pluginFiles[index], callbacks.onNameChanged,
+                                         pluginItems[index], pluginNames[index]);
             } else if (chosen >= kProgramIdBase) {
                 selectProgram(devicePath, chosen - kProgramIdBase, callbacks.onNameChanged);
             } else if (chosen >= kPresetIdBase) {

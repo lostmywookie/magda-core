@@ -804,6 +804,7 @@ const juce::var& deviceSchema() {
                 "instrument":{"type":"boolean"},
                 "bypassed":{"type":"boolean"},
                 "gainDb":{"type":"number"},
+                "presetName":{"type":"string"},
                 "sidechain":{
                     "type":"object",
                     "properties":{
@@ -821,7 +822,7 @@ const juce::var& deviceSchema() {
                 }
             },
             "required":["id","trackId","rackId","chainId","devicePath","name","type","format",
-                        "instrument","bypassed","gainDb","sidechain"],
+                        "instrument","bypassed","gainDb","presetName","sidechain"],
             "additionalProperties":false
         })json");
         schema["properties"].getDynamicObject()->setProperty("devicePath", devicePathSchema());
@@ -1095,9 +1096,11 @@ const juce::var& devicePresetSchema() {
             "id":{"type":"string","minLength":1},
             "name":{"type":"string"},
             "category":{"type":"string"},
-            "source":{"type":"string","enum":["magda","plugin"]}
+            "source":{"type":"string","enum":["magda","plugin"]},
+            "tags":{"type":"array","items":{"type":"string"}},
+            "author":{"type":"string"}
         },
-        "required":["id","name","category","source"],
+        "required":["id","name","category","source","tags","author"],
         "additionalProperties":false
     })json");
     return value;
@@ -2168,6 +2171,7 @@ juce::var toJson(const DeviceDto& dto) {
     object->setProperty("instrument", dto.instrument);
     object->setProperty("bypassed", dto.bypassed);
     object->setProperty("gainDb", dto.gainDb);
+    object->setProperty("presetName", dto.presetName);
     object->setProperty("sidechain", toJson(dto.sidechain));
     return object;
 }
@@ -2311,6 +2315,11 @@ juce::var toJson(const DevicePresetDto& dto) {
     object->setProperty("name", dto.name);
     object->setProperty("category", dto.category);
     object->setProperty("source", dto.source);
+    juce::Array<juce::var> tags;
+    for (const auto& tag : dto.tags)
+        tags.add(tag);
+    object->setProperty("tags", tags);
+    object->setProperty("author", dto.author);
     return object;
 }
 
@@ -2750,6 +2759,7 @@ std::optional<DeviceDto> deviceFromJson(const juce::var& json, Error& error) {
     dto.instrument = static_cast<bool>(json["instrument"]);
     dto.bypassed = static_cast<bool>(json["bypassed"]);
     dto.gainDb = static_cast<double>(json["gainDb"]);
+    dto.presetName = json["presetName"].toString();
 
     const auto& sidechain = json["sidechain"];
     dto.sidechain.port = sidechain["port"].toString();
@@ -2881,6 +2891,10 @@ std::optional<DevicePresetDto> devicePresetFromJson(const juce::var& json, Error
     dto.name = json["name"].toString();
     dto.category = json["category"].toString();
     dto.source = json["source"].toString();
+    if (const auto* tags = json["tags"].getArray())
+        for (const auto& tag : *tags)
+            dto.tags.push_back(tag.toString());
+    dto.author = json["author"].toString();
     return dto;
 }
 
@@ -4040,9 +4054,18 @@ OperationRegistry::OperationRegistry() {
             "additionalProperties":false
         })json"),
         arraySchema(deviceCatalogEntrySchema()));
-    add("devicePresets.list", "List presets for a device by opaque id", OperationAccess::Read,
-        &handlers::devicePresetsList, operationInputSchema(R"json({
-            "type":"object","properties":{"devicePath":{}},
+    add("devicePresets.list",
+        "List presets for a device by opaque id: saved in MAGDA, the plugin's own files and its "
+        "programs, with the tags and author a file names. Page with offset and limit; refresh "
+        "looks at the plugin's folders again",
+        OperationAccess::Read, &handlers::devicePresetsList, operationInputSchema(R"json({
+            "type":"object",
+            "properties":{
+                "devicePath":{},
+                "offset":{"type":"integer","minimum":0},
+                "limit":{"type":"integer","minimum":1},
+                "refresh":{"type":"boolean"}
+            },
             "required":["devicePath"],"additionalProperties":false
         })json"),
         arraySchema(devicePresetSchema()));
@@ -4176,6 +4199,26 @@ OperationRegistry::OperationRegistry() {
         arraySchema(deviceParameterSchema()));
     operations_.back().inputSchema["properties"].getDynamicObject()->setProperty(
         "devicePath", devicePathSchema());
+    add("devices.quickControls",
+        "List the parameters worth having at hand: the ones the user made visible, or up to eight "
+        "picked by name: the plugin's macros as the patch calls them, then its main controls",
+        OperationAccess::Read, &handlers::devicesQuickControls, operationInputSchema(R"json({
+            "type":"object","properties":{"devicePath":{}},
+            "required":["devicePath"],"additionalProperties":false
+        })json"),
+        arraySchema(parseSchema(R"json({
+            "type":"object",
+            "properties":{
+                "label":{"type":"string"},
+                "origin":{"type":"string","enum":["chosen","macro","recognised"]},
+                "parameter":{}
+            },
+            "required":["label","origin","parameter"],"additionalProperties":false
+        })json")));
+    operations_.back().inputSchema["properties"].getDynamicObject()->setProperty(
+        "devicePath", devicePathSchema());
+    operations_.back().outputSchema["items"]["properties"].getDynamicObject()->setProperty(
+        "parameter", deviceParameterSchema());
     add("devices.setParameter", "Set one device parameter, in real units", OperationAccess::Write,
         &handlers::devicesSetParameter, operationInputSchema(R"json({
             "type":"object",

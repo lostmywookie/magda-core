@@ -341,7 +341,8 @@ class EngineHost {
 
     std::optional<PluginPrograms> getPluginPrograms(const ChainNodePath& devicePath);
     bool setPluginCurrentProgram(const ChainNodePath& devicePath, int programIndex);
-    bool loadPluginPresetFile(const ChainNodePath& devicePath, const juce::File& file);
+    bool loadPluginPresetFile(const ChainNodePath& devicePath, const juce::File& file,
+                              int item = 0);
     bool savePluginPresetFile(const ChainNodePath& devicePath, const juce::File& file);
 
     bool showDeviceEditor(const ChainNodePath& devicePath);

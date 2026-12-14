@@ -357,6 +357,11 @@ HandlerResult devicePresetsSave(MagdaApi& api, const juce::var& input, const Req
         return HandlerResult::fail(ErrorCode::NotFound, "no device at devicePath");
     if (!PresetManager::getInstance().saveDevicePreset(*device, *name))
         return HandlerResult::fail(ErrorCode::InternalError, "the device preset was not saved");
+    auto& tracks = TrackManager::getInstance();
+    if (auto* live = tracks.getDeviceInChainByPath(target->path)) {
+        live->presetName = *name;
+        tracks.notifyDevicePropertyChanged(target->path);
+    }
 
     const auto saved = named();
     if (!saved)

@@ -4706,8 +4706,10 @@ bool EngineHost::setPluginCurrentProgram(const ChainNodePath& path, int index) {
                        {.action = adapter::PresetAction::SelectProgram, .programIndex = index})
         .ok();
 }
-bool EngineHost::loadPluginPresetFile(const ChainNodePath& path, const juce::File& file) {
-    return impl_->pluginPreset(path, {.action = adapter::PresetAction::LoadFile, .file = file})
+bool EngineHost::loadPluginPresetFile(const ChainNodePath& path, const juce::File& file, int item) {
+    return impl_
+        ->pluginPreset(path,
+                       {.action = adapter::PresetAction::LoadFile, .file = file, .item = item})
         .ok();
 }
 bool EngineHost::savePluginPresetFile(const ChainNodePath& path, const juce::File& file) {

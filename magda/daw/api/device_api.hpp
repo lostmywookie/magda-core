@@ -44,8 +44,11 @@ struct DevicePresetEntry {
     juce::String id;
     juce::String name;
     juce::String category;
-    /** "magda" for a saved device state, "plugin" for VST3/AU preset files. */
+    /** "magda" for a saved device state, "plugin" for the plugin's own files and programs. */
     juce::String source;
+    /** What the preset's file says it is ("Bass"), and who made it. Empty when it does not. */
+    std::vector<juce::String> tags = {};
+    juce::String author = {};
 
     bool operator==(const DevicePresetEntry&) const = default;
 };

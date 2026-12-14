@@ -509,7 +509,8 @@ class ReplaceDeviceByPathCommand : public UndoableCommand {
     ReplaceDeviceByPathCommand(ChainNodePath devicePath, DeviceInfo replacement,
                                std::vector<ReferenceTargetMapping> referenceRemaps = {},
                                std::optional<DeviceInfo> presetState = std::nullopt,
-                               std::optional<juce::File> pluginPresetFile = std::nullopt);
+                               std::optional<juce::File> pluginPresetFile = std::nullopt,
+                               int pluginPresetItem = 0);
 
     void execute() override;
     void undo() override;
@@ -534,6 +535,7 @@ class ReplaceDeviceByPathCommand : public UndoableCommand {
     std::vector<ReferenceTargetMapping> referenceRemaps_;
     std::optional<DeviceInfo> presetState_;
     std::optional<juce::File> pluginPresetFile_;
+    int pluginPresetItem_ = 0;
     int insertIndex_ = -1;
     bool captured_ = false;
     bool executed_ = false;
